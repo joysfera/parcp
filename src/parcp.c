@@ -595,7 +595,8 @@ int send_file(FILE *handle, ULONG64 lfile)
 
 		write_long(lblock);		/* sending length of block. Special values 0 and -1 */
 		block_len_check = read_long();
-		if (block_len_check != lblock) {	/* read it back and compare it */
+		/* compare 32 bits only: where long is 64-bit the -1 comes back as 4294967295 */
+		if ((block_len_check & 0xffffffffUL) != (lblock & 0xffffffffUL)) {	/* read it back and compare it */
 			DPRINT2("send_file(): block length check failed: %08lx != %08lx\n", lblock, block_len_check);
 			errexit("A communication error in send_file() - sorry", ERROR_BADDATA);
 		}
