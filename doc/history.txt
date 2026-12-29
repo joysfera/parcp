@@ -1,6 +1,25 @@
 This is the history of PARCP development
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+4.3.1 - 2026/12/29
+==================
+- fixed deleting past the end of the edited text in dialog windows
+
+- fixed the check for case sensitive file names
+
+- Linux binaries are static now so they run on any distribution without
+  installing any libraries. Available for both x86_64 and arm64
+
+- macOS binaries are universal (Apple Silicon and Intel)
+
+- udev rule for PARCP-USB enclosed as a file (60-parcp-usb.rules) in the Linux
+  archive, and limited to the PARCP-USB adapter only
+
+- fixed compilation with current DJGPP, MinGW and PDCurses
+
+- binaries for Linux, macOS, Windows and DOS are built automatically on GitHub
+
+
 4.3.0 - 2023/02/19
 ==================
 - mouse support added: left, right and also doubleclick handled as expected
