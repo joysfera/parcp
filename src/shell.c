@@ -214,7 +214,8 @@ void prekresli_stranku(OKNO *okno)
 	update_panels();
 }
 
-#if defined(ATARI) || defined(__MSDOS__)	// neither MiNTlib nor DJGPP know atoll
+#if defined(ATARI) || defined(__MSDOS__)	// neither MiNTlib nor older DJGPP know atoll
+#define atoll parcp_atoll	// newer DJGPP declares atoll with a different return type
 ULONG64 atoll(const char *c)
 {
 	ULONG64 result = 0;
@@ -1634,7 +1635,9 @@ void do_shell(void)
 
 	fetch_term_size();
 	is_resized = FALSE;
+#ifdef SIGWINCH	/* not available on DOS and Windows */
 	signal(SIGWINCH, set_resize);
+#endif
 
 	/* figure out whether to use colors or not */
 	use_colors &= has_colors();
