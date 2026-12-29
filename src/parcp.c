@@ -612,7 +612,7 @@ int send_file(FILE *handle, ULONG64 lfile)
 
 			/* here we must wait for other side that writes the block to (possibly) slow
 			   device such as network drive or even floppy */
-			wait_before_read();
+			wait_before_read(); // must skip the INT_flag detection here, other side is not ready for interrupting at this moment
 			receiver_status = read_word();
 		} while(receiver_status == M_REPEAT && repeat_transfer--);
 
@@ -650,19 +650,21 @@ int receive_file(FILE *handle, ULONG64 lfile)
 	int repeat_transfer;
 	int ret_flag = 0;
 	MYBOOL closed = FALSE;
-
+DPRINT1("r receive_file start %ld\n", lfile);
 	do {
 		/* here we must wait for other side that reads the block from (possibly) slow
 		   device such as network drive or even floppy */
 		lblock = read_long();
 		write_long(lblock);		/* send it back - to check if we got it right */
+DPRINT1("r receive_file block size = %ld\n", lblock);
 
 		if (lblock == 0) {			/* error reading the input file on remote side */
 			ret_flag = ERROR_READING_FILE;
 			break;			
 		}
-		else if (lblock == -1) {	/* transmitter wants to stop transfer */
+		else if (lblock == -1 || lblock == 4294967295) {	/* transmitter wants to stop transfer */
 			ret_flag = INTERRUPT_TRANSFER;
+DPRINT("r receive_file interrupted\n");
 			break;			
 		}
 
@@ -729,6 +731,7 @@ int receive_file(FILE *handle, ULONG64 lfile)
 		ERROR_WRITING_FILE
 		ERROR_CRC_FAILED
 	*/
+DPRINT1("r receive_file end %d\n", ret_flag);
 	return ret_flag;
 }
 
@@ -758,6 +761,7 @@ void receive_string(char *a)
 {
 	UWORD len = read_word();
 	write_word(len);			/* send it back for elementar safety */
+	DPRINT1("r receive_string length=%d\n", len);
 	read_block((BYTE *)a, len);
 }
 
@@ -1654,6 +1658,7 @@ int receive_1_file(void)
 	timestamp = read_long();
 	file_mode = read_long();
 	file_attr = file_mode >> 16;
+	DPRINT4("r '%s' size=%ld, time=%ld, mode=%ld\n", name, size, timestamp, file_mode);
 
 	timbuf.actime = timestamp;
 	timbuf.modtime = timestamp;

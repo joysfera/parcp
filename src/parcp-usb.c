@@ -289,7 +289,7 @@ int usb_read_block(BYTE *block, long offset, int n)
 	MYBOOL all_data_received = (received >= n+4 && (data_received == n || data_received-1 == n)); // -1 => correction for always even transfer size
 	if (!all_data_received)
 		fprintf(stderr, "!! read_block(%ld, %d) read only %d bytes\n", offset, n, data_received);
-#if DEBUG
+#if LOWDEBUG
 	else
 		fprintf(stderr, "oo read_block(%ld, %d) OK\n", offset, n);
 #endif

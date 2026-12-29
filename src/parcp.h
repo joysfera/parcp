@@ -263,11 +263,15 @@ int shell_q_bugreport(const char *text);
 #define DPRINT(a)		debug_print(a)
 #define	DPRINT1(a,b)	debug_print(a,b)
 #define	DPRINT2(a,b,c)	debug_print(a,b,c)
+#define	DPRINT3(a,b,c,d)	debug_print(a,b,c,d)
+#define	DPRINT4(a,b,c,d,e)	debug_print(a,b,c,d,e)
 void debug_print(const char *, ... );
 #else
 #define DPRINT(a)
 #define DPRINT1(a,b)
 #define DPRINT2(a,b,c)
+#define DPRINT3(a,b,c,d)
+#define DPRINT4(a,b,c,d,e)
 #endif
 
 #ifdef LOWDEBUG
