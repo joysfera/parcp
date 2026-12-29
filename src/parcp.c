@@ -1564,7 +1564,7 @@ int send_1_file(const char *name, struct stat *stb, unsigned long file_attrib)
 	write_word(M_PUT);				/* sending file */
 	send_string(name);				/* its name */
 	write_long64(size);				/* its length */
-	write_long(stb->st_mtime);		/* its timestamp */
+	write_long(stb->st_mtime < 0 ? 0 : stb->st_mtime);	/* its timestamp, dates before 1970 are sent as 1970/01/01 */
 	write_long(file_mode);			/* its mode */
 
 	if (! client)
@@ -1664,6 +1664,8 @@ int receive_1_file(void)
 	receive_string(name);
 	size = read_long64();
 	timestamp = read_long();
+	if ((timestamp & 0xffffffffUL) >= YEAR_2100)	/* negative timestamp, i.e. date before 1970 */
+		timestamp = 0;
 	file_mode = read_long();
 	file_attr = file_mode >> 16;
 	DPRINT4("r '%s' size=%" PRINTLL "d, time=%ld, mode=%ld\n", name, size, timestamp, file_mode);

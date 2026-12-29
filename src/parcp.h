@@ -101,6 +101,7 @@ struct utsname {
 #define	KILO	1024UL
 #define	MAX_DEPTH	8
 #define REPEAT_TRANSFER	3
+#define YEAR_2100	4102444800UL		/* timestamp of 2100/01/01 */
 #define REMAINING_TIME_UPDATE_RATE		3		/* how often the remaining time should be updated */
 
 #define SLASH		'/'
