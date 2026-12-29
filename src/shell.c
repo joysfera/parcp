@@ -2,7 +2,7 @@
  * PARallel CoPy - written for transferring large files between any two machines
  *                 with parallel ports.
  *
- * Petr Stehlik (c) 1996-2023
+ * Petr Stehlik (c) 1996-2026
  *
  */
 
@@ -1186,9 +1186,9 @@ void initial_draw(void)
 	char tmpstr[MAXSTRING];
 	int i;
 #ifdef STANDALONE
-	sprintf(tmpstr, " PARCP "VERZE"demo by Petr Stehlik (c) 1996-2023");
+	sprintf(tmpstr, " PARCP "VERZE"demo by Petr Stehlik (c) 1996-2026");
 #else
-	sprintf(tmpstr, " PARCP "VERZE" by Petr Stehlik (c) 1996-2023.");
+	sprintf(tmpstr, " PARCP "VERZE" by Petr Stehlik (c) 1996-2026.");
 #endif	/* STANDALONE */
 	standend();
 	mvaddstr(0,0,tmpstr);
