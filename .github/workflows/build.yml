@@ -1,0 +1,233 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PDCURSES_URL: https://github.com/wmcbrine/PDCurses/archive/refs/tags/3.9.tar.gz
+  PDCURSES_SHA256: 590dbe0f5835f66992df096d3602d0271103f90cf8557a5d124f693c2b40d7ec
+  HIDAPI_URL: https://github.com/libusb/hidapi/archive/refs/tags/hidapi-0.14.0.tar.gz
+  HIDAPI_SHA256: a5714234abe6e1f53647dd8cba7d69f65f71c558b7896ed218864ffcf405bcbd
+  DJGPP_URL: https://github.com/andrewwutw/build-djgpp/releases/download/v3.4/djgpp-linux64-gcc1220.tar.bz2
+  DJGPP_SHA256: 8464f17017d6ab1b2bb2df4ed82357b5bf692e6e2b7fee37e315638f3d505f00
+  CWSDPMI_URL: https://www.mirrorservice.org/sites/ftp.delorie.com/pub/djgpp/current/v2misc/csdpmi7b.zip
+  CWSDPMI_SHA256: deacda0488e1cdd7c4a9f32fab45662b34c0ed6b2d7d4d13bc07041b62004a8c
+
+jobs:
+  linux:
+    name: Linux (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libncurses-dev libusb-1.0-0-dev libhidapi-dev
+      - name: Build
+        run: make -C src -j4 tgz
+      - name: Smoke test
+        working-directory: src
+        run: |
+          for b in parcp parserve; do
+            ./$b -h > out.txt || true
+            grep Usage: out.txt
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: parcp-linux-${{ matrix.arch }}
+          path: src/parcp.tgz
+          if-no-files-found: error
+
+  macos:
+    name: macOS (universal)
+    # arm64 runners (macos-latest) are often unavailable; the build is universal anyway
+    runs-on: macos-15-intel
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      ARCHS: -arch arm64 -arch x86_64
+    steps:
+      - uses: actions/checkout@v7
+      # built from source so that it is universal and linked statically
+      - name: Build HIDAPI
+        run: |
+          mkdir -p "$RUNNER_TEMP/hid/hidapi" && cd "$RUNNER_TEMP/hid"
+          curl -fsSL --retry 3 -o hidapi.tgz "$HIDAPI_URL"
+          echo "$HIDAPI_SHA256  hidapi.tgz" | shasum -a 256 -c
+          tar xzf hidapi.tgz --strip-components 1
+          clang $ARCHS -O2 -Ihidapi -c mac/hid.c -o hid.o
+          ar rcs libhidapi.a hid.o
+      # Makefile.osx is written for cross compiling, override its paths
+      - name: Build
+        run: |
+          make -C src -f Makefile.osx -j4 tgz \
+            CC=clang STRIP=strip CFLAGS="$ARCHS" EXT_FLAGS= \
+            HAVE_USB="-DUSB -I$RUNNER_TEMP/hid" \
+            LIB_USB="$RUNNER_TEMP/hid/libhidapi.a -framework IOKit -framework CoreFoundation -framework AppKit"
+      - name: Smoke test
+        working-directory: src
+        run: |
+          for b in parcp parserve; do
+            lipo -info $b
+            otool -L $b
+            ./$b -h > out.txt || true
+            grep Usage: out.txt
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: parcp-macos-universal
+          path: src/parcp.tgz
+          if-no-files-found: error
+
+  windows:
+    name: Windows (x86_64)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-hidapi
+      - name: Build PDCurses
+        run: |
+          mkdir ../pdcurses && cd ../pdcurses
+          curl -fsSL --retry 3 -o pdcurses.tgz "$PDCURSES_URL"
+          echo "$PDCURSES_SHA256  pdcurses.tgz" | sha256sum -c
+          tar xzf pdcurses.tgz --strip-components 1
+          make -C wincon -j4 CC="gcc -std=gnu17" pdcurses.a
+          cp wincon/pdcurses.a libpdcurses.a
+      - name: Build
+        run: |
+          PDC="$(cd ../pdcurses && pwd)"
+          make -C src -f Makefile.mingw -j4 all STATIC=-static \
+            EXT_FLAGS="-std=gnu17 -DPDC_NCMOUSE -I$PDC -L$PDC" \
+            HAVE_USB=-DUSB LIB_USB="-lhidapi -lsetupapi -lwinmm"
+      - name: Smoke test
+        working-directory: src
+        run: |
+          for b in parcp parserve; do
+            objdump -p $b.exe | grep 'DLL Name'
+            ./$b.exe -h > out.txt || true
+            grep Usage: out.txt
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: parcp-windows-x86_64
+          path: |
+            src/parcp.exe
+            src/parserve.exe
+          if-no-files-found: error
+
+  dos:
+    name: MS-DOS (DJGPP)
+    runs-on: ubuntu-24.04
+    env:
+      GCC_EXEC_PREFIX: /opt/djgpp/lib/gcc/
+      DJDIR: /opt/djgpp/i586-pc-msdosdjgpp
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install DJGPP, CWSDPMI and DOSBox
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o djgpp.tbz "$DJGPP_URL"
+          curl -fsSL --retry 3 -o cwsdpmi.zip "$CWSDPMI_URL"
+          echo "$DJGPP_SHA256  djgpp.tbz" | sha256sum -c
+          echo "$CWSDPMI_SHA256  cwsdpmi.zip" | sha256sum -c
+          sudo tar xjf djgpp.tbz -C /opt
+          sudo apt-get update
+          sudo apt-get install -y libfl2 dosbox
+          # Makefile.dos calls plain gcc and strip
+          mkdir djbin
+          for t in gcc strip; do ln -s /opt/djgpp/bin/i586-pc-msdosdjgpp-$t djbin/$t; done
+      - name: Build PDCurses
+        run: |
+          mkdir "$RUNNER_TEMP/pdcurses" && cd "$RUNNER_TEMP/pdcurses"
+          curl -fsSL --retry 3 -o pdcurses.tgz "$PDCURSES_URL"
+          echo "$PDCURSES_SHA256  pdcurses.tgz" | sha256sum -c
+          tar xzf pdcurses.tgz --strip-components 1
+          export PATH="/opt/djgpp/bin:$PATH"
+          make -C dos -j4 CC=i586-pc-msdosdjgpp-gcc LIBEXE=i586-pc-msdosdjgpp-ar
+          # Makefile.dos links with -lpanel and the 8.3 name -lpdc~1
+          cp dos/pdcurses.a 'libpdc~1.a'
+          cp dos/pdcurses.a libpanel.a
+      - name: Build
+        run: |
+          export PATH="$RUNNER_TEMP/djbin:/opt/djgpp/bin:$PATH"
+          PDC="$RUNNER_TEMP/pdcurses"
+          make -C src -f Makefile.dos -j4 all EXT_FLAGS="-DPDC_NCMOUSE -I$PDC -L$PDC"
+          mkdir dist
+          cp src/*.exe dist/
+          unzip -j "$RUNNER_TEMP/cwsdpmi.zip" bin/CWSDPMI.EXE bin/cwsdpmi.doc -d dist
+      - name: Smoke test in DOSBox
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
+        run: |
+          cp -r dist dostest
+          timeout 60 dosbox -c "mount c dostest" -c "c:" \
+            -c "parcp.exe -h > OUT1.TXT" -c "parserve.exe -h > OUT2.TXT" -c exit
+          grep Usage: dostest/OUT1.TXT
+          grep Usage: dostest/OUT2.TXT
+      - uses: actions/upload-artifact@v7
+        with:
+          name: parcp-msdos
+          path: dist/
+          if-no-files-found: error
+
+  # packages every build, but creates a (draft) release only for PARCP_* tags
+  release:
+    name: Release
+    needs: [linux, macos, windows, dos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+      - name: Package
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/PARCP_*) v="${GITHUB_REF_NAME#PARCP_}"; v="${v//_/.}" ;;
+            *) v=dev ;;
+          esac
+          mkdir release
+          cd artifacts
+          for d in parcp-*; do
+            out="../release/parcp-$v-${d#parcp-}"
+            if [ -f "$d/parcp.tgz" ]; then
+              cp "$d/parcp.tgz" "$out.tgz"
+            else
+              (cd "$d" && zip -q "../$out.zip" *)
+            fi
+          done
+          cd ../release
+          test "$(ls | wc -l)" -eq 5
+          sha256sum * > SHA256SUMS
+          cat SHA256SUMS
+      - name: Create draft release
+        if: startsWith(github.ref, 'refs/tags/PARCP_')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          v="${GITHUB_REF_NAME#PARCP_}"; v="${v//_/.}"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft \
+            --title "parcp-$v" --generate-notes release/*
