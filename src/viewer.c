@@ -186,7 +186,7 @@ long radek;
 #ifdef REVERSE_INFOLINE
 	wattron(headline, A_REVERSE);
 #endif
-	mvwprintw(headline,0,0,"'%s' Line: %d  Page: %d/%d  Press F1 for help ",view_fname,aktradek+1,(aktradek+1)/DELKASTRANY+1,pocetstran);
+	mvwprintw(headline,0,0,"'%s' Line: %ld  Page: %ld/%ld  Press F1 for help ",view_fname,aktradek+1,(aktradek+1)/DELKASTRANY+1,pocetstran);
 #ifdef REVERSE_INFOLINE
 	wattroff(headline, A_REVERSE);
 #endif

@@ -651,7 +651,7 @@ int receive_file(FILE *handle, ULONG64 lfile)
 	int repeat_transfer;
 	int ret_flag = 0;
 	MYBOOL closed = FALSE;
-DPRINT1("r receive_file start %ld\n", lfile);
+DPRINT1("r receive_file start %" PRINTLL "d\n", lfile);
 	do {
 		/* here we must wait for other side that reads the block from (possibly) slow
 		   device such as network drive or even floppy */
@@ -668,6 +668,8 @@ DPRINT1("r receive_file block size = %ld\n", lblock);
 DPRINT("r receive_file interrupted\n");
 			break;			
 		}
+		else if (lblock < 0 || lblock > buffer_len)	/* would not fit in the block buffer */
+			errexit("A communication error in receive_file() - sorry", ERROR_BADDATA);
 
 		repeat_transfer = REPEAT_TRANSFER;
 		do {
@@ -997,17 +999,19 @@ static int statfs (const char *path, struct statfs *buf)
 		}
 	}
 	else {
-		DWORD sectors_per_cluster, bytes_per_sector;
+		DWORD sectors_per_cluster, bytes_per_sector, free_clusters, total_clusters;
 		if (h) {
 			FreeLibrary(h);
 			h = NULL;
 		}
-		if (!GetDiskFreeSpaceA(resolved_path, &sectors_per_cluster, &bytes_per_sector, &buf -> f_bavail, &buf -> f_blocks)) {
+		if (!GetDiskFreeSpaceA(resolved_path, &sectors_per_cluster, &bytes_per_sector, &free_clusters, &total_clusters)) {
 			errno = ENOENT;
 			retval = -1;
 		}
 		else {
 			buf -> f_bsize = sectors_per_cluster * bytes_per_sector;
+			buf -> f_bavail = free_clusters;
+			buf -> f_blocks = total_clusters;
 			buf -> f_files = buf -> f_blocks;
 			buf -> f_ffree = buf -> f_bavail;
 			buf -> f_bfree = buf -> f_bavail;
@@ -1058,7 +1062,7 @@ int uname(struct utsname *uts)
 int settimeofday(const struct timeval * tp, const struct timezone * tzp)
 {
 	static const ULONG64 EPOCH = ((ULONG64) 116444736000000000ULL);
-	ULONG64 time = EPOCH + tp->tv_sec * 10000000L + tp->tv_usec;
+	ULONG64 time = EPOCH + tp->tv_sec * 10000000LL + tp->tv_usec * 10LL;	/* in 100 ns units */
 	FILETIME file_time;
 	SYSTEMTIME  system_time;
 
@@ -1148,7 +1152,10 @@ void list_dir(const char *p2, int maska, char *zacatek)
 				sprintf(p, "     <DIR>");
 			}
 			else {
-				sprintf(p, "%10" PRINTLL "d", (long long)stb.st_size);
+				long long list_size = stb.st_size;
+				if (list_size > MAXLISTSIZE)
+					list_size = MAXLISTSIZE;
+				sprintf(p, "%10" PRINTLL "d", list_size);
 				total += stb.st_size;
 			}
 			p += 10;
@@ -1172,11 +1179,11 @@ void list_dir(const char *p2, int maska, char *zacatek)
 		ret = ret; // UNUSED
 		DPRINT1("d Directory closed, going to find out free space in %s\n", dname);
 		statfs(dname, &stfs);			/* zjistit volne misto v aktualnim adresari */
-		DPRINT2("d %ld free clusters of %ld bytes each.\n", stfs.f_bfree, stfs.f_bsize);
+		DPRINT2("d %" PRINTLL "d free clusters of %ld bytes each.\n", (ULONG64)stfs.f_bfree, (long)stfs.f_bsize);
 		{
 			char buf_total[32], buf_free[32];
 			show_size64(buf_total, total);
-			show_size64(buf_free, (ULONG64)(stfs.f_bfree*stfs.f_bsize));
+			show_size64(buf_free, (ULONG64)stfs.f_bfree * stfs.f_bsize);
 			sprintf(p, "%s in %4d files, %s free\n", buf_total, pocet, buf_free);
 		}
 	}
@@ -1659,7 +1666,7 @@ int receive_1_file(void)
 	timestamp = read_long();
 	file_mode = read_long();
 	file_attr = file_mode >> 16;
-	DPRINT4("r '%s' size=%ld, time=%ld, mode=%ld\n", name, size, timestamp, file_mode);
+	DPRINT4("r '%s' size=%" PRINTLL "d, time=%ld, mode=%ld\n", name, size, timestamp, file_mode);
 
 	timbuf.actime = timestamp;
 	timbuf.modtime = timestamp;

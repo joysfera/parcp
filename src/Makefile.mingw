@@ -13,7 +13,7 @@ STATIC =
 #STATIC = -static
 #LDSTATIC = -ltinfo -lpthread -lusb-1.0 -lrt
 
-FLAGS = $(EXT_FLAGS) -O2 -DIBM $(DEBUG) $(HAVE_USB) -I..\pdcurses -Wall -fomit-frame-pointer -fno-strength-reduce
+FLAGS = $(EXT_FLAGS) -O2 -D_FILE_OFFSET_BITS=64 -DIBM $(DEBUG) $(HAVE_USB) -I..\pdcurses -Wall -fomit-frame-pointer -fno-strength-reduce
 
 PARCLIENT = parcp.c parcp.h cfgopts.h parcplow.h parcplow.c crc32.c parcommo.c parftpcl.c sort.c
 

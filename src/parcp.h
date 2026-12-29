@@ -60,11 +60,11 @@
 struct statfs {
 	long    f_type;     /* type of filesystem (see below) */
 	long    f_bsize;    /* optimal transfer block size */
-	unsigned long    f_blocks;   /* total data blocks in file system */
-	long    f_bfree;    /* free blocks in fs */
-	unsigned long    f_bavail;   /* free blocks avail to non-superuser */
-	long    f_files;    /* total file nodes in file system */
-	long    f_ffree;    /* free file nodes in fs */
+	ULONG64 f_blocks;   /* total data blocks in file system */
+	ULONG64 f_bfree;    /* free blocks in fs */
+	ULONG64 f_bavail;   /* free blocks avail to non-superuser */
+	ULONG64 f_files;    /* total file nodes in file system */
+	ULONG64 f_ffree;    /* free file nodes in fs */
 	unsigned long    f_fsid;     /* file system id */
 	unsigned long    f_namelen;  /* maximum length of filenames */
 	long    f_spare[6]; /* spare for later */
@@ -95,6 +95,7 @@ struct utsname {
 #define MAXFNAME	100
 #define PRINTF_TEMPLATE	"%-100s"
 #define DIRLINELEN	(MAXFNAME+10+1+16+1)
+#define MAXLISTSIZE	9999999999LL		/* the largest file size that fits the 10 chars in the directory line */
 #define DIRBUF_LIN	256
 #define BUFFER_LENKB	16
 #define	KILO	1024UL
