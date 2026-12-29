@@ -1,0 +1,7 @@
+# PARCP-USB adapter: let regular users access it (no root needed)
+#
+# Install:
+#   sudo cp 60-parcp-usb.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload
+#   sudo udevadm trigger
+SUBSYSTEM=="usb", ATTR{idVendor}=="03eb", ATTR{idProduct}=="204f", MODE="0666"

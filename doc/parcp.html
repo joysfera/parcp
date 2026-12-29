@@ -708,23 +708,27 @@ the %PATH% (e.g. C:\DOS) where the PARCP can find it and run automatically.
    Linux specific requirements:
 </U><BR>
 <P>
-PARCP is compiled on Ubuntu 12.04 distribution.
-Though I expect PARCP will work with any current Linux distribution (if
-not, simply let me know).
+The PARCP binaries are linked statically so they do not need any libraries installed
+and should work with any Linux distribution (if not, simply let me know).
 <P>
 In order to get permissions to access the parallel port hardware directly it must be run
 with root privileges (i.e. run it when you are logged as 'root' - otherwise
 it will ends immediately with a core file).
 <P>
-For use with PARCP-USB you want to configure your udev rule so you can then run PARCP as
-a regular user. Copy the following snippet into your /etc/udev/rules.d/ directory and name the
-file say <strong>parcp.rules</strong>. Then you need to trigger your udev to reload the rules using <code>sudo udevadm trigger</code>:
+<A NAME="UdevRule"></A>For use with PARCP-USB you want to install a udev rule so you can then run PARCP as
+a regular user. The rule is in the file <strong>60-parcp-usb.rules</strong> that is enclosed in the PARCP
+distribution archive. Install it with the following commands:
 <P>
 <code>
-######### begin of parcp.rules #######<br>
-# PARCP-USB<br>
-SUBSYSTEM=="usb", ATTR{idVendor}=="03eb", MODE="0666", GROUP="plugdev"<br>
-######### end of parcp.rules #########<br>
+sudo cp 60-parcp-usb.rules /etc/udev/rules.d/<br>
+sudo udevadm control --reload<br>
+sudo udevadm trigger<br>
+</code>
+<P>
+If you don't have the file simply create it, it contains just this single line:
+<P>
+<code>
+SUBSYSTEM=="usb", ATTR{idVendor}=="03eb", ATTR{idProduct}=="204f", MODE="0666"<br>
 </code>
 <P>
 
@@ -1878,6 +1882,9 @@ probably get fixed.
    appears when you forget to start PARCP with root privileges. Since PARCP
    accesses PC hardware directly you must be logged as root under Linux to
    use PARCP.
+<P>
+ <LI> "HID open failed" - the PARCP-USB adapter is either not plugged in or you
+   don't have permissions to access it. Install the <A HREF="#UdevRule">udev rule</A>.
 <P>
  <LI> "Error opening terminal:" - your TERMINFO variable is not set or
    terminfo database itself is missing. Please get one. On my Debian Linux

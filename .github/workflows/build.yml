@@ -34,23 +34,27 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v7
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libncurses-dev libusb-1.0-0-dev libhidapi-dev
+      # static musl binaries do not depend on anything in the user's distribution
       - name: Build
-        run: make -C src -j4 tgz
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work/src alpine:3.22 sh -ec '
+            apk add -q gcc make musl-dev linux-headers ncurses-dev ncurses-static \
+              libusb-dev hidapi-dev eudev-dev
+            make -j4 all STATIC=-static LIB_USB="-lhidapi-libusb -lusb-1.0"'
       - name: Smoke test
         working-directory: src
         run: |
           for b in parcp parserve; do
+            file $b | grep 'statically linked\|static-pie linked'
             ./$b -h > out.txt || true
             grep Usage: out.txt
           done
+      - name: Package
+        run: tar czf parcp.tgz -C src parcp parserve -C ../doc 60-parcp-usb.rules
       - uses: actions/upload-artifact@v7
         with:
           name: parcp-linux-${{ matrix.arch }}
-          path: src/parcp.tgz
+          path: parcp.tgz
           if-no-files-found: error
 
   macos:

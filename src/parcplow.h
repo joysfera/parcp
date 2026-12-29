@@ -73,6 +73,7 @@ int getch(void);
 #else
 
 #define __LINUX__
+#include <paths.h>		/* _PATH_MOUNTED */
 #define clrscr()
 #define STOP_KEYSTROKE	"Ctrl-C"
 #define ARCHIVE_BIT		0x0020	/* needs to be implemented with mtime/atime */
