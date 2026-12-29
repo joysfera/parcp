@@ -1,6 +1,26 @@
 This is the history of PARCP development
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+4.3.2 - 2026/12/29
+==================
+- fixed interrupting of a file transfer in 64-bit Linux and macOS versions
+  (it ended with a communication error or was not recognized at all)
+
+- Windows: fixed access to files of 2 GB and larger
+
+- Windows: fixed free disk space info on disks with 2 GB or more available
+
+- Windows: fixed setting of the system time
+
+- files of 10 GB and larger no longer lose the last digits of their size in
+  the directory listing (they are shown as 9999999999 bytes)
+
+- files dated before 1970 are transferred with the date 1970/01/01 (they used
+  to arrive with a date after 2100)
+
+- invalid length of a received data block is detected and refused
+
+
 4.3.1 - 2026/12/29
 ==================
 - fixed deleting past the end of the edited text in dialog windows
