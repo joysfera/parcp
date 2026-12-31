@@ -2573,7 +2573,7 @@ void inicializace(void)
 #if defined(ATARI) || defined(__LINUX__)
 		struct winsize term_size;
 
-		if (ioctl(0,TIOCGWINSZ,&term_size) == 0) {
+		if (ioctl(0,TIOCGWINSZ,&term_size) == 0 && term_size.ws_row > 0 && term_size.ws_col > 0) {	/* serial console returns zeros */
 			page_length = term_size.ws_row;
 			page_width  = term_size.ws_col;
 		}
