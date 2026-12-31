@@ -206,6 +206,7 @@ void do_server(void);
 void inicializace(void);
 void client_server_handshaking(MYBOOL client);
 void wait_before_read(void);
+void wait_before_read_in_transfer(void);
 
 MYBOOL change_dir(const char *p, char *q);
 void list_dir(const char *p2, int maska, char *zacatek);

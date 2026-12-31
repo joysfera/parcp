@@ -111,6 +111,32 @@ void wait_before_read(void)		/* waits before read_xxx() operation to not time ou
 	DPRINT("STROBE and BUSY are both LOW now\n");
 }
 
+/* The same as wait_before_read() but for waiting inside of a file transfer:
+   the first request for interruption is just remembered so that the transfer
+   gets stopped properly at the nearest block boundary (see break_file_transfer()).
+   The second one quits PARCP, in case the other side does not respond at all. */
+void wait_before_read_in_transfer(void)
+{
+	MYBOOL interrupted = FALSE;
+
+	SET_INPUT;
+	DPRINT("wait_before_read_in_transfer()\n");
+	if (client) {
+		/* we must put the STROBE low to allow server to send us data */
+		STROBE_LOW;
+	}
+	while(IS_READY) {
+		if (stop_waiting()) {
+			if (interrupted)
+				errexit("Waiting for other side interrupted by user.", ERROR_USERSTOP);
+			interrupted = TRUE;
+		}
+	}
+	if (interrupted)
+		INT_flag = TRUE;
+	DPRINT("STROBE and BUSY are both LOW now\n");
+}
+
 #ifndef PARCP_SERVER
 #include "parftpcl.c"		/* command line (FTP-like) user interface */
 #endif
@@ -119,18 +145,24 @@ void wait_before_read(void)		/* waits before read_xxx() operation to not time ou
 
 #include "parcplow.c"		/* set of routines in C that are coded in assembler as well */
 
+#ifdef USB	/* the Timeout value is not used there */
+#  define TIMEOUT_MESSAGE	"USB communication failed or the other side did not respond in time."
+#else
+#  define TIMEOUT_MESSAGE	"Timeout. Please increase Timeout value in PARCP config file."
+#endif
+
 void read_block(BYTE *block, long n)
 {
 	long status = client ? client_read_block(block, n) : server_read_block(block, n);
 	if (status < 0)
-		errexit("Timeout. Please increase Timeout value in PARCP config file.", ERROR_TIMEOUT);
+		errexit(TIMEOUT_MESSAGE, ERROR_TIMEOUT);
 }
 
 void write_block(const BYTE *block, long n)
 {
 	long status = client ? client_write_block(block, n) : server_write_block(block, n);
 	if (status < 0)
-		errexit("Timeout. Please increase Timeout value in PARCP config file.", ERROR_TIMEOUT);
+		errexit(TIMEOUT_MESSAGE, ERROR_TIMEOUT);
 }
 
 #else
@@ -613,7 +645,7 @@ int send_file(FILE *handle, ULONG64 lfile)
 
 			/* here we must wait for other side that writes the block to (possibly) slow
 			   device such as network drive or even floppy */
-			wait_before_read(); // must skip the INT_flag detection here, other side is not ready for interrupting at this moment
+			wait_before_read_in_transfer(); // must skip the INT_flag detection here, other side is not ready for interrupting at this moment
 			receiver_status = read_word();
 		} while(receiver_status == M_REPEAT && repeat_transfer--);
 
@@ -655,6 +687,7 @@ DPRINT1("r receive_file start %" PRINTLL "d\n", lfile);
 	do {
 		/* here we must wait for other side that reads the block from (possibly) slow
 		   device such as network drive or even floppy */
+		wait_before_read_in_transfer();
 		lblock = read_long();
 		write_long(lblock);		/* send it back - to check if we got it right */
 DPRINT1("r receive_file block size = %ld\n", lblock);
@@ -679,7 +712,7 @@ DPRINT("r receive_file interrupted\n");
 			if (!_checksum)
 				break;
 
-			wait_before_read();	// give the other side time to compute the block checksum
+			wait_before_read_in_transfer();	// give the other side time to compute the block checksum
 			crc = read_long();
 			if (crc == compute_CRC32(block_buffer, lblock))
 				break;	/* CRC is OK */
