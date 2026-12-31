@@ -199,6 +199,7 @@ void view(const char *s, MYBOOL is_dir)      /* view a multi-line string, pausin
 {
 	int odchod, radek;
 	int maxdel = 0;
+	const char *end = s + strlen(s);
 
 	if (!isatty(fileno(stdout))) {
 		puts(s);
@@ -213,7 +214,7 @@ void view(const char *s, MYBOOL is_dir)      /* view a multi-line string, pausin
 			maximalne = 8;
 
 		/* find the longest file name in this list */
-		while(strlen(t) >= DIRLINELEN) {
+		while(end - t >= DIRLINELEN) {
 			if ( (x = real_delka_jmena(t, 0)) > maxdel)
 				maxdel = x;
 
@@ -230,7 +231,7 @@ void view(const char *s, MYBOOL is_dir)      /* view a multi-line string, pausin
 	while(!odchod) {
 		int sloup=0, c = *s;
 
-		if (is_dir && strlen(s) >= DIRLINELEN) {
+		if (is_dir && end - s >= DIRLINELEN) {
 			char *pradek;
 
 			pradek = orez_jmeno(s, maxdel);
