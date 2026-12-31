@@ -1,6 +1,17 @@
 This is the history of PARCP development
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+4.3.5 - 2026/12/31
+==================
+- fixed possible data loss: deleting or moving a folder that contains a link
+  to another folder deleted also the files in that other folder. Now just the
+  link is deleted. The fix is needed on the side where the files are deleted
+
+- fixed a timeout error when the other side needs a long time to create the
+  file after answering that it should be overwritten (floppy, network drive,
+  disk that has to spin up). The fix is needed on Client
+
+
 4.3.4 - 2026/12/31
 ==================
 - fixed possible data loss: when the disk got full at the very end of a file

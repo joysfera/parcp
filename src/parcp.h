@@ -9,7 +9,7 @@
 #ifndef _PARCP_H
 #define _PARCP_H
 
-#define VERZE	"4.3.4"		/* displays on the screen when PARCP starts */
+#define VERZE	"4.3.5"		/* displays on the screen when PARCP starts */
 
 #define PROTOKOL		0x0380	/* UWORD that ensures compatibility of communication protocol between different versions of PARCP */
 
