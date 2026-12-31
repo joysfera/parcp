@@ -965,7 +965,22 @@ MYBOOL fs_sensitive(const char *fname)
 
 MYBOOL lfn_fs(const char *fname)
 {
-#if defined(ATARI) || defined(__LINUX__)
+#if defined(__LINUX__)
+	/* pathconf() fails on a file that does not exist (yet) so ask its closest existing folder */
+	char path[MAXPATH], *p;
+	long name_max;
+
+	strncpy(path, fname, sizeof(path));
+	path[sizeof(path)-1] = 0;
+	while((name_max = pathconf(path, _PC_NAME_MAX)) < 0 && (p = strrchr(path, SLASH)) != NULL) {
+		if (p == path) {
+			name_max = pathconf(SLASH_STR, _PC_NAME_MAX);
+			break;
+		}
+		*p = 0;
+	}
+	return (name_max > (8+3+1)) ? TRUE : FALSE;
+#elif defined(ATARI)
 	return (pathconf(fname, _PC_NAME_MAX) > (8+3+1)) ? TRUE : FALSE;
 #elif defined(__MSDOS__)
 	return (_get_volume_info(fname, NULL, NULL, NULL) & _FILESYS_LFN_SUPPORTED) ? TRUE : FALSE;
