@@ -1,0 +1,118 @@
+Directory list without a fixed limit
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+This document describes how PARCP transfers and stores directory lists since
+the DirectoryLines setting was removed, and why it is done this way.
+
+
+1. The old way and its problems
+===============================
+The list of a directory is a text. Every file or folder takes one line of 128
+characters: name padded with spaces to 100, size or <DIR> in 10, space, date
+and time "YYYY/MM/DD HH:MM" in 16 and '\n'. The last line, which is shorter,
+contains the total size, number of files and free space.
+
+Buffers for that text were allocated in advance, for DirectoryLines lines
+(256 by default). Users had to increase the value to see all their files.
+
+The server sends the text by send_string(), which sends the length as a 16-bit
+number. That is enough for 511 lines at most. A longer list was cut without
+any notice up to version 4.3.3, and 4.3.4 limits it to 511 lines.
+
+The text is mostly spaces, so it is slow to transfer: 511 lines took 9 seconds
+using PARCP-USB.
+
+
+2. Why the protocol revision stays the same
+===========================================
+Both sides must have the same protocol revision (PROTOKOL, 0x0380) otherwise
+they refuse to work together. Changing it would cut the new version off from
+all the existing ones.
+
+Extensions are negotiated by M_EXCHANGE_FEATURES instead: client sends a 32-bit
+mask of the features it knows, server replies with those that both sides know.
+Old versions do not know the new bit so they clear it. The new feature is
+
+	FEATURE_DIRITEMS	(1 << 4)
+
+  client  server  list format                          limit
+  ------  ------  -----------------------------------  ----------------------
+  new     new     items in chunks (see 3.)             memory of client
+  new     old     text by send_string()                256 lines
+  old     new     text by send_string()                DirectoryLines of client,
+                                                       511 lines at most
+
+M_PARS still contains the number of directory lines because old servers need
+it. New client always sends 256: an old server allocates 128 bytes for every
+line, which matters on a small Atari. New server ignores the number when the
+feature is on.
+
+Features are cleared when a client connects, so that an old client that does
+not negotiate them is not served by features of the previous client.
+
+
+3. Format of the list
+=====================
+The request is the same as before:
+
+	client: M_DIR, file mask by send_string(), flags (16 bits)
+
+The reply consists of chunks. Every chunk is transferred like this:
+
+	client: wait_before_read()
+	server: length of chunk (16 bits)
+	client: the same length back, as a check
+	server: the chunk (when the length is not zero)
+
+Chunk of zero length ends the list. It is the only thing sent for a folder that
+cannot be read. The waiting before every chunk is important as the server may
+read the directory from a slow device and PARCP-USB has a timeout of 1 second.
+
+A chunk is never longer than 8 kB nor than BlockSize, so both sides can use the
+buffer for file blocks. Server thus does not need any memory for the list.
+
+The chunk contains one or more items. An item is never split into two chunks:
+
+	1 byte		length of the rest of the item (0-255)
+	1 byte		type of the item
+	n bytes		data
+
+  type 'F' - file
+	2 bytes		year
+	1 byte each	month, day, hour, minute (local time of server)
+	8 bytes		size of the file
+	the rest	name, without EOS
+
+  type 'D' - folder
+	the same as file but without the size
+
+  type 'I' - information line displayed below the list, without '\n'
+
+All numbers are big endian. Client must skip items of unknown type, so new
+types can be added later. New data can not be added to 'F' and 'D' because the
+name takes the rest of the item.
+
+An item takes 16 bytes plus the name, so a list is usually 3 to 5 times shorter
+than the text one.
+
+
+4. Memory
+=========
+Client converts the items to the 128 character lines, so sorting and displaying
+work as before. The buffer (DIRBUF) grows as needed, always by a quarter and 32
+lines. It does not double its size because of computers with little memory.
+
+If there is not enough memory client displays the lines that did fit with the
+notice "Incomplete - not enough memory!!". It has to read the rest of the list
+anyway, otherwise both sides would lose synchronization.
+
+The buffer always has room for the notice. Memory of a big list is freed when
+another folder is displayed.
+
+
+5. What stays limited
+=====================
+- names are shortened to 99 characters as the line has a fixed width. The
+  protocol itself allows 240 characters
+- list of drives (M_DRV) still uses the text format, for 32 drives at most
+- sorting moves the whole lines, so thousands of files can be slow on Atari
