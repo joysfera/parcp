@@ -47,6 +47,7 @@ unsigned long g_exch_features = 0;
 #define HAS_SENDFILESINFO	(g_exch_features & FEATURE_SENDFILESINFO)
 #define HAS_MKDIR_STATUS	(g_exch_features & FEATURE_MKDIR_STATUS)
 #define HAS_CMD_EXEC		(g_exch_features & FEATURE_CMD_EXEC)
+#define HAS_DIRITEMS		(g_exch_features & FEATURE_DIRITEMS)
 
 short page_length = 25;
 short page_width  = 80;
@@ -1016,11 +1017,10 @@ void receive_parameters(void)
 	allocate_buffers();
 
 /* print information */
-	printf("Client has configured server as follows:\n\
-Block size: %ld kB\n\
-Directory lines: %d\n\
-CRC: %s\n\
-Extended protocol: %s\n\n", buffer_len / 1024, dirbuf_lines, _checksum ? "Yes" : "No", HAS_MKDIR_STATUS ? "Yes" : "No");
+	printf("Client has configured server as follows:\nBlock size: %ld kB\n", buffer_len / 1024);
+	if (! HAS_DIRITEMS)
+		printf("Directory lines: %d\n", dirbuf_lines);
+	printf("CRC: %s\nExtended protocol: %s\n\n", _checksum ? "Yes" : "No", HAS_MKDIR_STATUS ? "Yes" : "No");
 }
 
 /*******************************************************************************/
@@ -1222,7 +1222,141 @@ int settimeofday(const struct timeval * tp, const struct timezone * tzp)
 }
 #endif
 
+/*******************************************************************************/
+/* transfer of directory list by items, see doc/dynamic-dirlist.txt */
+
+static long dir_chunk_len;		/* length of chunk prepared in block_buffer */
+
+static void send_dir_chunk(void)
+{
+	write_word(dir_chunk_len);
+	if (read_word() != dir_chunk_len)
+		errexit("Communication error in send_dir_chunk()", ERROR_BADDATA);
+	if (dir_chunk_len)
+		write_block(block_buffer, dir_chunk_len);
+	dir_chunk_len = 0;
+}
+
+static void send_dir_item(char type, const char *name, ULONG64 size, const struct tm *cas)
+{
+	BYTE item[256], *p = item+1;
+	int i, len = strlen(name), max_chunk = buffer_len < DIR_CHUNK_LEN ? buffer_len : DIR_CHUNK_LEN;
+
+	*p++ = type;
+	if (type != DIRITEM_INFO) {
+		int year = 1900+cas->tm_year;
+		*p++ = year >> 8;
+		*p++ = year;
+		*p++ = 1+cas->tm_mon;
+		*p++ = cas->tm_mday;
+		*p++ = cas->tm_hour;
+		*p++ = cas->tm_min;
+	}
+	if (type == DIRITEM_FILE)
+		for(i = 56; i >= 0; i -= 8)
+			*p++ = size >> i;
+
+	if (len > item+sizeof(item) - p)
+		len = item+sizeof(item) - p;
+	memcpy(p, name, len);
+	p += len;
+	len = p-item;
+	item[0] = len-1;		/* length of the rest of the item */
+
+	if (dir_chunk_len + len > max_chunk)
+		send_dir_chunk();
+	memcpy(block_buffer + dir_chunk_len, item, len);
+	dir_chunk_len += len;
+}
+
+static void send_dir_end(void)
+{
+	if (dir_chunk_len)
+		send_dir_chunk();
+	send_dir_chunk();		/* the empty one */
+}
+
+#ifndef PARCP_SERVER
+static void receive_dir_items(DIRBUF *dir)
+{
+	MYBOOL no_memory = FALSE;
+	char info[DIRLINELEN] = "";
+
+	for(;;) {
+		BYTE *p = block_buffer, *end;
+		UWORD len;
+
+		wait_before_read();		/* server may be reading from a slow device */
+		len = read_word();
+		if (len > buffer_len)
+			errexit("Communication error in receive_dir_items()", ERROR_BADDATA);
+		write_word(len);
+		if (len == 0)
+			break;
+		read_block(block_buffer, len);
+
+		for(end = p+len; p < end; ) {
+			BYTE *item = p+1;
+			char name[256], type;	/* length of item is 1 byte */
+			ULONG64 size = 0;
+			struct tm cas;
+			int i;
+
+			p = item + *p;		/* next item */
+			if (p > end)
+				errexit("Bad data in directory list", ERROR_BADDATA);
+			if (p == item)
+				continue;
+
+			type = *item++;
+			if (type == DIRITEM_FILE || type == DIRITEM_FOLDER) {
+				if (p - item < (type == DIRITEM_FILE ? 6+8 : 6))
+					errexit("Bad data in directory list", ERROR_BADDATA);
+				memset(&cas, 0, sizeof(cas));
+				cas.tm_year = ((item[0] << 8) | item[1]) - 1900;
+				cas.tm_mon = item[2] % 100 - 1;
+				cas.tm_mday = item[3] % 100;
+				cas.tm_hour = item[4] % 100;
+				cas.tm_min = item[5] % 100;
+				item += 6;
+				if (type == DIRITEM_FILE)
+					for(i = 0; i < 8; i++)
+						size = (size << 8) | *item++;
+			}
+			else if (type != DIRITEM_INFO)
+				continue;		/* unknown item */
+
+			memcpy(name, item, p-item);
+			name[p-item] = 0;
+			if (type == DIRITEM_INFO) {
+				name[DIRLINELEN-2] = 0;		/* + '\n' and EOS */
+				strcpy(info, name);
+				strcat(info, "\n");
+			}
+			else if (!no_memory && ! dirbuf_add(dir, name, type == DIRITEM_FOLDER, size, &cas))
+				no_memory = TRUE;	/* but the rest must be received anyway */
+		}
+	}
+	dirbuf_add_info(dir, no_memory ? NOT_ENOUGH_MEMORY : info);
+}
+
+/* add list of files on server to 'dir' */
+void list_remote_dir(const char *p2, int maska, DIRBUF *dir)
+{
+	write_word(M_DIR);
+	send_string(p2);
+	write_word(maska);
+	if (HAS_DIRITEMS)
+		receive_dir_items(dir);
+	else {
+		wait_before_read();
+		receive_dirbuf(dir);
+	}
+}
+#endif /* !PARCP_SERVER */
+
 /* add list of files to 'dir', at most 'max_lines' of them (0 = no limit) */
+/* if 'dir' is NULL the list is sent by items to the client */
 void list_dir(const char *p2, int maska, DIRBUF *dir, int max_lines)
 {
 	int pocet = 0;
@@ -1300,7 +1434,9 @@ void list_dir(const char *p2, int maska, DIRBUF *dir, int max_lines)
 			if (cas == NULL)
 				cas = localtime(&dneska);
 
-			if (! dirbuf_add(dir, fname, is_dir, stb.st_size, cas)) {
+			if (! dir)
+				send_dir_item(is_dir ? DIRITEM_FOLDER : DIRITEM_FILE, fname, stb.st_size, cas);
+			else if (! dirbuf_add(dir, fname, is_dir, stb.st_size, cas)) {
 				no_memory = TRUE;
 				break;
 			}
@@ -1328,7 +1464,12 @@ void list_dir(const char *p2, int maska, DIRBUF *dir, int max_lines)
 			show_size64(buf_total, total);
 			show_size64(buf_free, (ULONG64)stfs.f_bfree * stfs.f_bsize);
 			sprintf(info, "%s in %4d files, %s free\n", buf_total, pocet, buf_free);
-			dirbuf_add_info(dir, info);
+			if (dir)
+				dirbuf_add_info(dir, info);
+			else {
+				info[strlen(info)-1] = 0;	/* without '\n' */
+				send_dir_item(DIRITEM_INFO, info, 0, NULL);
+			}
 		}
 	}
 }
@@ -2497,6 +2638,11 @@ void do_server(void)
 			case M_DIR:
 				receive_string(name, sizeof(name));
 				ret = read_word();
+				if (HAS_DIRITEMS) {
+					list_dir(name, ret, NULL, 0);
+					send_dir_end();
+					break;
+				}
 				dirbuf_clear(&dir_buffer);
 				list_dir(name, ret, &dir_buffer, dirbuf_lines);
 				send_string(dir_buffer.data);

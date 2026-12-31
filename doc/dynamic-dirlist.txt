@@ -112,7 +112,7 @@ another folder is displayed.
 
 5. What stays limited
 =====================
-- names are shortened to 99 characters as the line has a fixed width. The
-  protocol itself allows 240 characters
+- files with names longer than 99 characters are not listed, as before, because
+  the line has a fixed width. The protocol itself allows 240 characters
 - list of drives (M_DRV) still uses the text format, for 32 drives at most
 - sorting moves the whole lines, so thousands of files can be slow on Atari

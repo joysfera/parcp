@@ -478,16 +478,10 @@ MYBOOL do_client(int coming_from_shell, FILE *input_commands)
 			}
 
 			dirbuf_clear(&dir_buffer);
-			if (! local) {
-				write_word(M_DIR);
-				send_string(p2);
-				write_word(maska);
-				wait_before_read();
-				receive_dirbuf(&dir_buffer);
-			}
-			else {
+			if (! local)
+				list_remote_dir(p2, maska, &dir_buffer);
+			else
 				list_dir(p2, maska, &dir_buffer, 0);
-			}
 			setridit_list_dir(dir_buffer.data);
 			view(dir_buffer.data, TRUE);
 		}

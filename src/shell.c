@@ -344,16 +344,9 @@ void nacti_obsah(OKNO *okno, const char *new_path)
 
 		/* add list of files */
 		if (okno->remote)
-		{
-			write_word(M_DIR);
-			send_string("");	/* filemask */
-			write_word(0);
-			wait_before_read();
-			receive_dirbuf(&okno->list);	/* dir list comes this way */
-		}
-		else {
-			list_dir("", 0, &okno->list, 0);	/* filemask */
-		}
+			list_remote_dir("", 0, &okno->list);
+		else
+			list_dir("", 0, &okno->list, 0);
 
 		/* sort that list dir, without the ".." */
 		setridit_list_dir(okno->list.data+DIRLINELEN);

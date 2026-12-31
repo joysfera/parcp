@@ -186,7 +186,13 @@ struct utsname {
 #define FEATURE_SENDFILESINFO	(1UL << 1)
 #define FEATURE_MKDIR_STATUS	(1UL << 2)
 #define FEATURE_CMD_EXEC		(1UL << 3)
-#define ALL_FEATURES	(FEATURE_LONGLONG | FEATURE_SENDFILESINFO | FEATURE_MKDIR_STATUS | FEATURE_CMD_EXEC)
+#define FEATURE_DIRITEMS		(1UL << 4)		/* directory list by items, see doc/dynamic-dirlist.txt */
+#define ALL_FEATURES	(FEATURE_LONGLONG | FEATURE_SENDFILESINFO | FEATURE_MKDIR_STATUS | FEATURE_CMD_EXEC | FEATURE_DIRITEMS)
+
+#define DIR_CHUNK_LEN	8192		/* directory list is sent in chunks of this size at most */
+#define DIRITEM_FILE	'F'
+#define DIRITEM_FOLDER	'D'
+#define DIRITEM_INFO	'I'
 
 /******************************************************************************/
 
@@ -225,6 +231,7 @@ void wait_before_read(void);
 void wait_before_read_in_transfer(void);
 
 MYBOOL change_dir(const char *p, char *q);
+void list_remote_dir(const char *p2, int maska, DIRBUF *dir);
 void list_dir(const char *p2, int maska, DIRBUF *dir, int max_lines);
 void setridit_list_dir(char *buffer);
 int list_drives(DIRBUF *dir);
