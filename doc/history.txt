@@ -1,6 +1,30 @@
 This is the history of PARCP development
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+4.3.4 - 2026/12/31
+==================
+- fixed possible data loss: when the disk got full at the very end of a file
+  the transfer was reported as OK and moving then deleted the source file.
+  The fix is needed on the side that receives the file
+
+- fixed a timeout error when changing folder, creating folder or renaming takes
+  long on the other side (floppy, network drive, disk that has to spin up).
+  The fix is needed on Client
+
+- folders with 512 and more files on the other side were listed incomplete
+  without any notice (with DirectoryLines set above 511). Now first 511 files
+  are listed, with a notice
+
+- files with path longer than 257 characters are reported and skipped, they
+  used to overwrite memory
+
+- KeepAttribs: DOS attributes (read-only, hidden, system) were not transferred
+
+- fixed creating a folder given by its full path in some Linux builds
+
+- fixed crash on terminals that report zero size or are very narrow
+
+
 4.3.3 - 2026/12/31
 ==================
 - fixed a timeout error during file transfer when the sending side reads the
