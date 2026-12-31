@@ -268,6 +268,8 @@ void write_longlong(long long x)
 void client_reconnecting(void)
 {
 	int val;
+
+	g_exch_features = 0;		/* features of the previous client are not valid anymore */
 	write_word(HI_CLIENT);
 	val = read_word();
 	if (val != PROTOKOL) {
