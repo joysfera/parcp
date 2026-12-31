@@ -180,7 +180,7 @@ char *orez_jmeno(const char *jmeno, int delka_jmena)
 	memset(radek, ' ', sizeof(radek));
 	strncpy(radek, jmeno, delka_jmena);
 
-	if ( (real_delka = real_delka_jmena(jmeno, delka_jmena)) ) {
+	if ( delka_jmena >= 4 && (real_delka = real_delka_jmena(jmeno, delka_jmena)) ) {
 		/* we must display the shortened file name */
 		radek[delka_jmena-4] = '~';
 		strncpy(radek+delka_jmena-3, jmeno+real_delka-3, 3);	/* extension */
@@ -208,6 +208,9 @@ void view(const char *s, MYBOOL is_dir)      /* view a multi-line string, pausin
 	if (is_dir) {
 		const char *t = s;
 		int x, maximalne = page_width-1-10-1-16;
+
+		if (maximalne < 8)		/* very narrow terminal */
+			maximalne = 8;
 
 		/* find the longest file name in this list */
 		while(strlen(t) >= DIRLINELEN) {
