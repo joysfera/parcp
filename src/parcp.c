@@ -1918,6 +1918,36 @@ int report_unreadable_file(void)
 	return reaction ? ERROR_READING_FILE : QUIT_TRANSFER;
 }
 
+/* returns TRUE if the folder is just a link to a folder. Uses static variables to save stack in the recursion below */
+static MYBOOL is_link(const char *path)
+{
+#ifdef _WIN32
+	static WIN32_FIND_DATAA info;
+	HANDLE handle = FindFirstFileA(path, &info);
+	if (handle == INVALID_HANDLE_VALUE)
+		return FALSE;
+	FindClose(handle);
+	/* other reparse points (e.g. OneDrive) are normal folders */
+	return (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) &&
+		(info.dwReserved0 == IO_REPARSE_TAG_SYMLINK || info.dwReserved0 == IO_REPARSE_TAG_MOUNT_POINT);
+#elif defined(S_ISLNK)
+	static struct stat link_stb;
+	return lstat(path, &link_stb) == 0 && S_ISLNK(link_stb.st_mode);
+#else
+	return FALSE;
+#endif
+}
+
+/* deletes an empty folder or a link to a folder */
+static int delete_folder(const char *path, MYBOOL linked)
+{
+#ifndef _WIN32	/* rmdir() deletes also links there */
+	if (linked)
+		return remove(path);
+#endif
+	return rmdir(path);
+}
+
 /* the following function is called recursively so please minimize stack variables! */
 int process_files_rec(const char *src_mask)
 {
@@ -1992,17 +2022,23 @@ int process_files_rec(const char *src_mask)
 		}
 
 		if (S_ISDIR(stb.st_mode) && _send_subdir) {
+			MYBOOL linked = is_link(path_name);
+			int process = PF_Process;
+
 			/* this is a directory - process it recursively */
 			if (PF_Process & PROCESS_INFO)
 				g_folders++;
 
 			strcat(path_name, SLASH_STR);		/* add slash to path */
-			status = process_files_rec(path_name);
+			if (linked)
+				PF_Process &= ~PROCESS_DELETE;	/* delete just the link, not the files it leads to */
+			status = PF_Process ? process_files_rec(path_name) : 0;
+			PF_Process = process;
 			path_name[strlen(path_name)-1] = 0;		/* remove the slash */
 
 			/* at last do something with the directory */
 			if (!status && (PF_Process & PROCESS_DELETE)) {
-				if (rmdir(path_name)) {
+				if (delete_folder(path_name, linked)) {
 					DPRINT2("r rmdir(%s) -> %d\n", path_name, errno);
 					status = ERROR_DELETING_FILE;
 				}
