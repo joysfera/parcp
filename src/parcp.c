@@ -893,7 +893,7 @@ void send_parameters(void)
 /* send the parameters block */
 	write_word(par);
 	write_long(buffer_len);
-	write_word(dirbuf_lines);
+	write_word(dirbuf_lines > MAX_REMOTE_LINES ? MAX_REMOTE_LINES : dirbuf_lines);
 	write_word(over);
 
 /* set up the application with the new parameters */
@@ -910,6 +910,8 @@ void receive_parameters(void)
 	par = read_word();
 	buffer_len = read_long();
 	dirbuf_lines = read_word();
+	if (dirbuf_lines > MAX_REMOTE_LINES)	/* older clients can ask for more */
+		dirbuf_lines = MAX_REMOTE_LINES;
 	over = read_word();
 
 	UnpackParameters(par);
@@ -1208,7 +1210,10 @@ void list_dir(const char *p2, int maska, char *zacatek)
 		closedir(dir_p);
 
 		if (pocet == dirbuf_lines) {
-			sprintf(p, "Incomplete - increase DirectoryLines!!\n");
+			if (!client && dirbuf_lines == MAX_REMOTE_LINES)
+				sprintf(p, "Incomplete - too many files!!\n");
+			else
+				sprintf(p, "Incomplete - increase DirectoryLines!!\n");
 			return;
 		}
 

@@ -97,6 +97,7 @@ struct utsname {
 #define DIRLINELEN	(MAXFNAME+10+1+16+1)
 #define MAXLISTSIZE	9999999999LL		/* the largest file size that fits the 10 chars in the directory line */
 #define DIRBUF_LIN	256
+#define MAX_REMOTE_LINES	511			/* the directory list is sent with 16-bit length */
 #define BUFFER_LENKB	16
 #define	KILO	1024UL
 #define	MAX_DEPTH	8
