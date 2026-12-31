@@ -750,8 +750,12 @@ DPRINT("r receive_file interrupted\n");
 		update_copyinfo(zal_lfile-lfile);
 
 		if (!lfile) {			// is it end of file?
-			fclose(handle);		// close stream before sending confirmation as fclose takes ages on floppy
 			closed = TRUE;
+			if (fclose(handle)) {	// close stream before sending confirmation as fclose takes ages on floppy
+				write_word(M_FULL);	/* the rest of file could not be written from the buffer to disk */
+				ret_flag = ERROR_WRITING_FILE;
+				break;
+			}
 		}
 
 		write_word(M_OK);		/* send confirmation of received block */
