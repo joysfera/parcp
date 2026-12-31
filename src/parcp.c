@@ -1595,7 +1595,7 @@ int send_1_file(const char *name, struct stat *stb, unsigned long file_attrib)
 	ULONG64 size = stb->st_size;
 
 	file_mode = file_attrib << 16;
-	file_mode = stb->st_mode & 0x0000ffff;
+	file_mode |= stb->st_mode & 0x0000ffff;
 
 	DPRINT1("l Trying to Send_1_file('%s')\n", name);
 
