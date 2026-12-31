@@ -797,18 +797,22 @@ void send_string(const char *a)
 	}
 }
 
-void receive_string(char *a)
+/* 'size' is the size of buffer 'a' */
+void receive_string(char *a, long size)
 {
 	UWORD len = read_word();
+	if (len >= size)			/* one byte is reserved as read_block() may round the length up */
+		errexit("Received text is too long (file path?) - sorry", ERROR_BADDATA);
 	write_word(len);			/* send it back for elementar safety */
 	DPRINT1("r receive_string length=%d\n", len);
 	read_block((BYTE *)a, len);
+	a[len ? len-1 : 0] = 0;		/* make sure it's terminated */
 }
 
 void allocate_buffers(void)
 {
 	/* dirbuf_lines + 2 more lines: ".." and "total length is ... bytes" */
-	long dirbuf_len = (dirbuf_lines+2) * DIRLINELEN;	/* size of buffer for directory list */
+	long dirbuf_len = DIRBUF_SIZE;	/* size of buffer for directory list */
 
 	DPRINT1("> Allocating block buffer %ld bytes\n", buffer_len);
 	/* buffer_len for block transfer + 2 bytes as a round up */
@@ -1124,7 +1128,7 @@ void list_dir(const char *p2, int maska, char *zacatek)
 	struct statfs stfs;
 	time_t dneska = time(NULL);
 	struct tm *cas;
-	char dname[MAXPATH],tempo[MAXPATH],fname[MAXFNAME+1],pname[MAXFNAME+1],*p;
+	char dname[MAXPATH],tempo[MAXPATH+MAXFNAME],fname[MAXFNAME+1],pname[MAXFNAME+1],*p;
 	MYBOOL compare_sensitive = _case_sensitive && fs_sensitive(p2);
 
 	DPRINT1("d Entering list_dir(%s)\n", p2);
@@ -1405,8 +1409,10 @@ void split_filename(const char *pathname, char *path, char *name)
 		*x = 0;
 		if (path)
 			strcpy(path, pname);
-		if (name)
-			strcpy(name, ++x);
+		if (name) {
+			strncpy(name, ++x, MAXFNAME);
+			name[MAXFNAME-1] = 0;
+		}
 	}
 	else {
 		if (path)
@@ -1703,7 +1709,7 @@ int receive_1_file(void)
 	int ret_flag = 0;
 
 	DPRINT("r receive_1_file\n");
-	receive_string(name);
+	receive_string(name, sizeof(name));
 	size = read_long64();
 	timestamp = read_long();
 	if ((timestamp & 0xffffffffUL) >= YEAR_2100)	/* negative timestamp, i.e. date before 1970 */
@@ -1875,6 +1881,27 @@ int process_files(int Process, const char *src_mask)
 	return status;
 }
 
+/* the file could not be processed at all: let user know (on Client) */
+int report_unreadable_file(void)
+{
+	UWORD reaction;
+
+	do {
+#ifndef PARCP_SERVER
+		if (client)
+			reaction = q_bugreport(ERROR_READING_FILE);
+		else
+#endif
+		{
+			write_word(ERROR_READING_FILE);		/* Server sends status to Client */
+			wait_for_client();
+			reaction = read_word();				/* and waits for decision */
+		}
+	} while(reaction == 2);		/* repeating does not help */
+
+	return reaction ? ERROR_READING_FILE : QUIT_TRANSFER;
+}
+
 /* the following function is called recursively so please minimize stack variables! */
 int process_files_rec(const char *src_mask)
 {
@@ -1930,6 +1957,16 @@ int process_files_rec(const char *src_mask)
 			continue;				/* ignore "." and ".." */
 		if (! match(file_mask, name, PF_compare_sensitive) )
 			continue;
+
+		if (strlen(p_dirname) + strlen(name) + 3 > MAXPATH) {	/* + slash, EOS and reserve for receive_string() */
+			DPRINT2("r path too long: '%s%s'\n", p_dirname, name);
+			if (! (PF_Process & PROCESS_INFO)) {
+				status = report_unreadable_file();
+				if (status == QUIT_TRANSFER)
+					break;
+			}
+			continue;
+		}
 
 		strcpy(path_name, p_dirname);
 		strcat(path_name, name);			/* create absolute file path */
@@ -2060,7 +2097,7 @@ int process_files_on_receiver_side()
 		}
 		else if (Process == M_MD) {
 			int ret;
-			receive_string(fname);
+			receive_string(fname, sizeof(fname));
 			check_and_convert_filename(fname);
 			remove_last_slash(fname);
 			ret = mkdir(fname);
@@ -2069,7 +2106,7 @@ int process_files_on_receiver_side()
 			continue;
 		}
 		else if (Process == M_DELINFO) {
-			receive_string(fname);
+			receive_string(fname, sizeof(fname));
 			/* show just deleted file */
 		}
 		else {
@@ -2218,7 +2255,7 @@ int return_server_files_info(void)
 
 	/* M_GETINFO was received by server dispatch routine already */
 	arch_mode = read_word();
-	receive_string(filemask);
+	receive_string(filemask, sizeof(filemask));
 
 	status = get_files_info(TRUE, filemask, arch_mode);
 
@@ -2363,14 +2400,14 @@ void do_server(void)
 				break;
 
 			case M_CD:
-				receive_string(name);
+				receive_string(name, sizeof(name));
 				ret = change_dir(name, name2);
 				write_word( ret ? M_OK : M_ERR );
 				send_string(name2);
 				break;
 
 			case M_DIR:
-				receive_string(name);
+				receive_string(name, sizeof(name));
 				list_dir(name, read_word(), dir_buffer);
 				send_string(dir_buffer);
 				break;
@@ -2381,7 +2418,7 @@ void do_server(void)
 				break;
 
 			case M_MD:
-				receive_string(name);
+				receive_string(name, sizeof(name));
 				check_and_convert_filename(name);
 				ret = mkdir(name);
 				write_word( ret ? M_ERR : M_OK);
@@ -2392,30 +2429,30 @@ void do_server(void)
 				break;
 
 			case M_GET:
-				receive_string(name);
+				receive_string(name, sizeof(name));
 				copy_files(TRUE, name, FALSE);
 				break;
 
 			case M_GETDEL:
-				receive_string(name);
+				receive_string(name, sizeof(name));
 				copy_files(TRUE, name, TRUE);
 				break;
 
 			case M_DEL:
-				receive_string(name);
+				receive_string(name, sizeof(name));
 				delete_files(TRUE, name);
 				break;
 
 			case M_REN:
-				receive_string(name);
-				receive_string(name2);
+				receive_string(name, sizeof(name));
+				receive_string(name2, sizeof(name2));
 				ret = rename(name, name2);
 				write_word(ret);
 				break;
 
 			case M_EXEC:
 			case M_EXECNOWAIT:
-				receive_string(name);
+				receive_string(name, sizeof(name));
 				ret = system(name);
 				if (cmd == M_EXEC)
 					write_word(ret);
@@ -2785,7 +2822,7 @@ int main(int argc, char *argv[])
 
 		/* detect server type */
 		write_word(M_UTS);
-		receive_string(remote_machine);
+		receive_string(remote_machine, sizeof(remote_machine));
 
 		/* execute commands from auto exec file first */
 		if (*autoexec) {

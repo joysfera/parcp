@@ -98,6 +98,7 @@ struct utsname {
 #define MAXLISTSIZE	9999999999LL		/* the largest file size that fits the 10 chars in the directory line */
 #define DIRBUF_LIN	256
 #define MAX_REMOTE_LINES	511			/* the directory list is sent with 16-bit length */
+#define DIRBUF_SIZE	((dirbuf_lines+2L) * DIRLINELEN)	/* size of buffer for directory list */
 #define BUFFER_LENKB	16
 #define	KILO	1024UL
 #define	MAX_DEPTH	8
@@ -218,7 +219,7 @@ int delete_files(MYBOOL local, const char *del_mask);
 UWORD read_word(void);
 long read_long(void);
 void read_block(BYTE *, long);
-void receive_string(char *a);
+void receive_string(char *a, long size);
 long client_read_block(BYTE *, long);
 long server_read_block(BYTE *, long);
 long fast_client_read_block(BYTE *, long);

@@ -293,7 +293,7 @@ void nacti_obsah(OKNO *okno, const char *new_path)
 		if (okno->remote) {
 			write_word(M_DRV);
 			wait_before_read();
-			receive_string(okno->buf);
+			receive_string(okno->buf, DIRBUF_SIZE);
 		}
 		else
 			list_drives(okno->buf);
@@ -326,7 +326,7 @@ void nacti_obsah(OKNO *okno, const char *new_path)
 			send_string(adresar);
 			wait_before_read();		/* changing folder can take long on a slow device */
 			chdir_flag = (read_word() == M_OK);
-			receive_string(tmp_adr);
+			receive_string(tmp_adr, sizeof(tmp_adr));
 		}
 		else {
 			chdir_flag = change_dir(adresar, NULL);
@@ -341,7 +341,7 @@ void nacti_obsah(OKNO *okno, const char *new_path)
 			/* go back to original dir so shell can display a valid directory list */
 			if (okno->remote) {
 				write_word(M_PWD);
-				receive_string(adresar);
+				receive_string(adresar, sizeof(adresar));
 			}
 			else {
 				get_cwd(adresar, MAXPATH);
@@ -357,7 +357,7 @@ void nacti_obsah(OKNO *okno, const char *new_path)
 			send_string("");	/* filemask */
 			write_word(0);
 			wait_before_read();
-			receive_string(dirbufer);	/* dir list comes this way */
+			receive_string(dirbufer, DIRBUF_SIZE-DIRLINELEN);	/* dir list comes this way */
 		}
 		else {
 			list_dir("", 0, dirbufer);	/* filemask */
@@ -408,7 +408,7 @@ void nacti_obsah_s_cestou(OKNO *okno)
 
 	if (okno->remote) {
 		write_word(M_PWD);
-		receive_string(cesta);
+		receive_string(cesta, sizeof(cesta));
 	}
 	else
 		get_cwd(cesta, sizeof(cesta));
@@ -420,7 +420,7 @@ void nacti_obsah_s_cestou(OKNO *okno)
 
 void realokuj_buf_okna(OKNO *okno)
 {
-	long amount = (dirbuf_lines+2) * DIRLINELEN;
+	long amount = DIRBUF_SIZE;
 
 	if ((okno->buf = realloc(okno->buf, amount)) == NULL)
 		errexit("Fatal problem with reallocating memory. Aborting..", ERROR_MEMORY);

@@ -398,7 +398,7 @@ MYBOOL do_client(int coming_from_shell, FILE *input_commands)
 
 		else if(!strcasecmp(p1, "PWD")) {	/* print server current dir */
 			write_word(M_PWD);
-			receive_string(string_buffer);
+			receive_string(string_buffer, sizeof(string_buffer));
 			puts((char *)string_buffer);
 		}
 
@@ -417,7 +417,7 @@ MYBOOL do_client(int coming_from_shell, FILE *input_commands)
 			wait_before_read();		/* changing folder can take long on a slow device */
 			if (read_word() == M_OK)
 				printf("Directory on server is now ");
-			receive_string(string_buffer);
+			receive_string(string_buffer, sizeof(string_buffer));
 			puts((char *)string_buffer);
 		}
 
@@ -478,7 +478,7 @@ MYBOOL do_client(int coming_from_shell, FILE *input_commands)
 				send_string(p2);
 				write_word(maska);
 				wait_before_read();
-				receive_string(dir_buffer);
+				receive_string(dir_buffer, DIRBUF_SIZE);
 			}
 			else {
 				list_dir(p2, maska, dir_buffer);
@@ -490,7 +490,7 @@ MYBOOL do_client(int coming_from_shell, FILE *input_commands)
 		else if (!strcasecmp(p1, "DRV")) {	/* listing of server's drives */
 			write_word(M_DRV);
 			wait_before_read();
-			receive_string(dir_buffer);
+			receive_string(dir_buffer, DIRBUF_SIZE);
 			view(dir_buffer, TRUE);
 		}
 
