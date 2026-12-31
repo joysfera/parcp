@@ -1642,6 +1642,7 @@ int send_1_file(const char *name, struct stat *stb, unsigned long file_attrib)
 			switch (q_overwrite(name)) {
 				case 2:
 					write_word(M_OK);
+					wait_before_read();		/* creating the file can take long on a slow device */
 					report_val = read_word();	/* M_OK or M_ERR */
 					break;
 
