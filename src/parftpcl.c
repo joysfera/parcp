@@ -414,6 +414,7 @@ MYBOOL do_client(int coming_from_shell, FILE *input_commands)
 			}
 			write_word(M_CD);
 			send_string(p2);
+			wait_before_read();		/* changing folder can take long on a slow device */
 			if (read_word() == M_OK)
 				printf("Directory on server is now ");
 			receive_string(string_buffer);
@@ -437,6 +438,7 @@ MYBOOL do_client(int coming_from_shell, FILE *input_commands)
 			}
 			write_word(M_MD);
 			send_string(p2);
+			wait_before_read();		/* creating folder can take long on a slow device */
 			puts( (read_word() == M_OK) ? "OK" : "CAN'T CREATE DIRECTORY");
 		}
 
@@ -581,6 +583,7 @@ MYBOOL do_client(int coming_from_shell, FILE *input_commands)
 				write_word(M_REN);
 				send_string(p2);
 				send_string(p3);
+				wait_before_read();		/* renaming can take long on a slow device */
 				g_last_status = read_word() ? FILE_NOTFOUND : 0;
 			}
 			else						/* LREN */

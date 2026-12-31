@@ -324,6 +324,7 @@ void nacti_obsah(OKNO *okno, const char *new_path)
 
 			write_word(M_CD);
 			send_string(adresar);
+			wait_before_read();		/* changing folder can take long on a slow device */
 			chdir_flag = (read_word() == M_OK);
 			receive_string(tmp_adr);
 		}
@@ -1543,6 +1544,7 @@ MYBOOL menubar_action(OKNO *okno, int x)
 				if (okno->remote) {
 					write_word(M_MD);
 					send_string(tmpfnam);
+					wait_before_read();		/* creating folder can take long on a slow device */
 					read_word();
 				}
 				else
