@@ -27,7 +27,8 @@ extern WINDOW *pwincent;
 MYBOOL client = TRUE;	/* PARCP is Client by default */
 
 BYTE *block_buffer;
-char *dir_buffer, *file_buffer,  string_buffer[MAXSTRING+1];
+char *file_buffer,  string_buffer[MAXSTRING+1];
+DIRBUF dir_buffer;
 long buffer_len = KILO * BUFFER_LENKB;		/* the size of the transferred block */
 #ifdef __MSDOS__
 char original_path[MAXSTRING];
@@ -811,18 +812,104 @@ void receive_string(char *a, long size)
 	a[len ? len-1 : 0] = 0;		/* make sure it's terminated */
 }
 
+/*******************************************************************************/
+/* dynamically growing buffer for directory list */
+
+/* make room for 'needed' characters. Returns FALSE if there's not enough memory */
+static MYBOOL dirbuf_reserve(DIRBUF *dir, long needed)
+{
+	long size;
+	char *data;
+
+	needed += DIRLINELEN+1;		/* there must always be room for the last (info) line and EOS */
+	if (needed <= dir->size)
+		return TRUE;
+
+	size = needed + needed/4 + DIRBUF_STEP;		/* do not double the size, small Atari would run out of memory */
+	if ((data = realloc(dir->data, size)) == NULL) {
+		size = needed + DIRBUF_STEP;
+		if ((data = realloc(dir->data, size)) == NULL)
+			return FALSE;
+	}
+	dir->data = data;
+	dir->size = size;
+	return TRUE;
+}
+
+/* must be called before the first use of the buffer */
+void dirbuf_clear(DIRBUF *dir)
+{
+	if (dir->size > DIRBUF_KEEP) {	/* do not keep memory of a big list */
+		free(dir->data);
+		dir->data = NULL;
+		dir->size = 0;
+	}
+	dir->len = 0;
+	if (! dirbuf_reserve(dir, 0))
+		errexit("Fatal problem with allocating memory. Aborting..", ERROR_MEMORY);
+	*dir->data = 0;
+}
+
+/* add one line to the list. Returns FALSE if there's not enough memory */
+MYBOOL dirbuf_add(DIRBUF *dir, const char *name, MYBOOL is_dir, long long size, const struct tm *cas)
+{
+	char tmp[MAXFNAME], *p;
+	int year = 1900+cas->tm_year;
+
+	if (! dirbuf_reserve(dir, dir->len + DIRLINELEN))
+		return FALSE;
+
+	/* the line must have exactly DIRLINELEN characters */
+	strncpy(tmp, name, MAXFNAME);
+	tmp[MAXFNAME-1] = 0;
+	if (size > MAXLISTSIZE)
+		size = MAXLISTSIZE;
+	if (year < 0 || year > 9999)
+		year = 9999;
+
+	p = dir->data + dir->len;
+	p += sprintf(p, PRINTF_TEMPLATE, tmp);
+	if (is_dir)
+		p += sprintf(p, "     <DIR>");
+	else
+		p += sprintf(p, "%10" PRINTLL "d", size);
+	sprintf(p, " %4d/%02d/%02d %02d:%02d\n", year, 1+cas->tm_mon, cas->tm_mday, cas->tm_hour, cas->tm_min);
+	dir->len += DIRLINELEN;
+	return TRUE;
+}
+
+/* add the last line that is shorter. There's always room for it */
+void dirbuf_add_info(DIRBUF *dir, const char *info)
+{
+	strncpy(dir->data + dir->len, info, DIRLINELEN-1);
+	dir->data[dir->len + DIRLINELEN-1] = 0;
+	dir->len += strlen(dir->data + dir->len);
+}
+
+#ifndef PARCP_SERVER
+/* receive_string() to the end of the list */
+void receive_dirbuf(DIRBUF *dir)
+{
+	UWORD len = read_word();
+	char *p;
+
+	if (! dirbuf_reserve(dir, dir->len + len))
+		errexit("Not enough memory for directory list", ERROR_MEMORY);
+	write_word(len);			/* send it back for elementar safety */
+	p = dir->data + dir->len;
+	read_block((BYTE *)p, len);
+	p[len ? len-1 : 0] = 0;		/* make sure it's terminated */
+	dir->len += strlen(p);
+}
+#endif
+
+/*******************************************************************************/
+
 void allocate_buffers(void)
 {
-	/* dirbuf_lines + 2 more lines: ".." and "total length is ... bytes" */
-	long dirbuf_len = DIRBUF_SIZE;	/* size of buffer for directory list */
-
 	DPRINT1("> Allocating block buffer %ld bytes\n", buffer_len);
 	/* buffer_len for block transfer + 2 bytes as a round up */
 	if ((block_buffer = realloc(block_buffer, buffer_len+2)) == NULL)
-		errexit("Fatal problem with reallocating memory. Aborting..", ERROR_MEMORY);
-
-	DPRINT1("> Allocating DIR buffer %ld\n", dirbuf_len);
-	if ((dir_buffer = realloc(dir_buffer, dirbuf_len)) == NULL)
 		errexit("Fatal problem with reallocating memory. Aborting..", ERROR_MEMORY);
 
 	if (filebuffers) {
@@ -1135,9 +1222,11 @@ int settimeofday(const struct timeval * tp, const struct timezone * tzp)
 }
 #endif
 
-void list_dir(const char *p2, int maska, char *zacatek)
+/* add list of files to 'dir', at most 'max_lines' of them (0 = no limit) */
+void list_dir(const char *p2, int maska, DIRBUF *dir, int max_lines)
 {
 	int pocet = 0;
+	MYBOOL no_memory = FALSE;
 	ULONG64 total = 0;
 	DIR *dir_p;
 	struct dirent *dir_ent;
@@ -1145,15 +1234,12 @@ void list_dir(const char *p2, int maska, char *zacatek)
 	struct statfs stfs;
 	time_t dneska = time(NULL);
 	struct tm *cas;
-	char dname[MAXPATH],tempo[MAXPATH+MAXFNAME],fname[MAXFNAME+1],pname[MAXFNAME+1],*p;
+	char dname[MAXPATH],tempo[MAXPATH+MAXFNAME],fname[MAXFNAME+1],pname[MAXFNAME+1],info[100];
 	MYBOOL compare_sensitive = _case_sensitive && fs_sensitive(p2);
 
 	DPRINT1("d Entering list_dir(%s)\n", p2);
 
 	prepare_fname_for_opendir(p2, dname, pname);
-
-	p = zacatek;
-	*zacatek = 0;	/* clear old contents */
 
 	DPRINT2("d Opening directory: '%s', using '%s' as file-mask\n", dname, pname);
 
@@ -1207,34 +1293,28 @@ void list_dir(const char *p2, int maska, char *zacatek)
   That means [0,31] = file name | [32,41] = file length | [43,58] = file timestamp | [59] = '\n'  for folders display "<DIR>" instead of file length.
 */
 
-			p += sprintf(p, PRINTF_TEMPLATE, fname);
-			if (is_dir) {
-				sprintf(p, "     <DIR>");
-			}
-			else {
-				long long list_size = stb.st_size;
-				if (list_size > MAXLISTSIZE)
-					list_size = MAXLISTSIZE;
-				sprintf(p, "%10" PRINTLL "d", list_size);
+			if (!is_dir)
 				total += stb.st_size;
-			}
-			p += 10;
 
 			cas = localtime(&stb.st_mtime);
 			if (cas == NULL)
 				cas = localtime(&dneska);
 
-			p += sprintf(p, " %4d/%02d/%02d %02d:%02d\n",1900+cas->tm_year,1+cas->tm_mon,cas->tm_mday,cas->tm_hour,cas->tm_min);
-			if (++pocet == dirbuf_lines)
-				break;		/* DIRBUF array is full */
+			if (! dirbuf_add(dir, fname, is_dir, stb.st_size, cas)) {
+				no_memory = TRUE;
+				break;
+			}
+			if (++pocet == max_lines)
+				break;
 		}
 		closedir(dir_p);
 
-		if (pocet == dirbuf_lines) {
-			if (!client && dirbuf_lines == MAX_REMOTE_LINES)
-				sprintf(p, "Incomplete - too many files!!\n");
-			else
-				sprintf(p, "Incomplete - increase DirectoryLines!!\n");
+		if (no_memory) {
+			dirbuf_add_info(dir, NOT_ENOUGH_MEMORY);
+			return;
+		}
+		if (max_lines && pocet == max_lines) {
+			dirbuf_add_info(dir, max_lines == MAX_REMOTE_LINES ? "Incomplete - too many files!!\n" : "Incomplete - increase DirectoryLines!!\n");
 			return;
 		}
 
@@ -1247,20 +1327,20 @@ void list_dir(const char *p2, int maska, char *zacatek)
 			char buf_total[32], buf_free[32];
 			show_size64(buf_total, total);
 			show_size64(buf_free, (ULONG64)stfs.f_bfree * stfs.f_bsize);
-			sprintf(p, "%s in %4d files, %s free\n", buf_total, pocet, buf_free);
+			sprintf(info, "%s in %4d files, %s free\n", buf_total, pocet, buf_free);
+			dirbuf_add_info(dir, info);
 		}
 	}
 }
 
 /*******************************************************************************/
 
-int list_drives(char *p)
+int list_drives(DIRBUF *dir)
 {
-	char *dest = p;
 	int i;
 	time_t dneska = time(NULL);
-	struct tm *cas;
-	int drives = 0, max_drives = 32 < dirbuf_lines ? 32 : dirbuf_lines;
+	struct tm *cas = localtime(&dneska);
+	int drives = 0, max_drives = 32;
 
 #if defined(ATARI) || defined(_WIN32) || defined(__APPLE__)
 	long drvmap = 0;
@@ -1287,11 +1367,8 @@ int list_drives(char *p)
 				closedir(dir);
 			}
 
-			p += sprintf(p, PRINTF_TEMPLATE, tmpline);
-			p += sprintf(p, "     <DIR>");
-			cas = localtime(&dneska);
-			p += sprintf(p, " %4d/%02d/%02d %02d:%02d\n",1900+cas->tm_year,1+cas->tm_mon,cas->tm_mday,cas->tm_hour,cas->tm_min);
-			drives++;
+			if (dirbuf_add(dir, tmpline, TRUE, 0, cas))
+				drives++;
 		}
 	}
 
@@ -1303,21 +1380,15 @@ int list_drives(char *p)
 	f = setmntent(_PATH_MOUNTED, "r");
 	if (f != NULL) {
 		for(i = 0; (m = getmntent(f)) != NULL && (i < max_drives); i++) {
-			p += sprintf(p, PRINTF_TEMPLATE, m->mnt_dir);
-			p += sprintf(p, "     <DIR>");
-			cas = localtime(&dneska);
-			p += sprintf(p, " %4d/%02d/%02d %02d:%02d\n",1900+cas->tm_year,1+cas->tm_mon,cas->tm_mday,cas->tm_hour,cas->tm_min);
-			drives++;
+			if (dirbuf_add(dir, m->mnt_dir, TRUE, 0, cas))
+				drives++;
 		}
 		endmntent(f);
 	}
 #endif
 
-	if (p == dest) {	/* if there's nothing to return */
-		p += sprintf(p, PRINTF_TEMPLATE, "/");	/* return the ROOT */
-		p += sprintf(p, "     <DIR>");
-		cas = localtime(&dneska);
-		p += sprintf(p, " %4d/%02d/%02d %02d:%02d\n",1900+cas->tm_year,1+cas->tm_mon,cas->tm_mday,cas->tm_hour,cas->tm_min);
+	if (drives == 0) {	/* if there's nothing to return */
+		dirbuf_add(dir, "/", TRUE, 0, cas);	/* return the ROOT */
 		drives=1;
 	}
 
@@ -2425,13 +2496,16 @@ void do_server(void)
 
 			case M_DIR:
 				receive_string(name, sizeof(name));
-				list_dir(name, read_word(), dir_buffer);
-				send_string(dir_buffer);
+				ret = read_word();
+				dirbuf_clear(&dir_buffer);
+				list_dir(name, ret, &dir_buffer, dirbuf_lines);
+				send_string(dir_buffer.data);
 				break;
 
 			case M_DRV:
-				list_drives(dir_buffer);
-				send_string(dir_buffer);
+				dirbuf_clear(&dir_buffer);
+				list_drives(&dir_buffer);
+				send_string(dir_buffer.data);
 				break;
 
 			case M_MD:
@@ -2599,7 +2673,7 @@ void inicializace(void)
 #endif	/* PARCP_SERVER */
 
 	/* allocate RAM */
-	block_buffer = NULL; dir_buffer = file_buffer = NULL;	/* tyto bufry alokovat az po handshake() */
+	block_buffer = NULL; file_buffer = NULL;	/* tyto bufry alokovat az po handshake() */
 
 	/* get system type (uname) */
 	{

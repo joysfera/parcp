@@ -477,30 +477,33 @@ MYBOOL do_client(int coming_from_shell, FILE *input_commands)
 				}
 			}
 
+			dirbuf_clear(&dir_buffer);
 			if (! local) {
 				write_word(M_DIR);
 				send_string(p2);
 				write_word(maska);
 				wait_before_read();
-				receive_string(dir_buffer, DIRBUF_SIZE);
+				receive_dirbuf(&dir_buffer);
 			}
 			else {
-				list_dir(p2, maska, dir_buffer);
+				list_dir(p2, maska, &dir_buffer, 0);
 			}
-			setridit_list_dir(dir_buffer);
-			view(dir_buffer, TRUE);
+			setridit_list_dir(dir_buffer.data);
+			view(dir_buffer.data, TRUE);
 		}
 
 		else if (!strcasecmp(p1, "DRV")) {	/* listing of server's drives */
+			dirbuf_clear(&dir_buffer);
 			write_word(M_DRV);
 			wait_before_read();
-			receive_string(dir_buffer, DIRBUF_SIZE);
-			view(dir_buffer, TRUE);
+			receive_dirbuf(&dir_buffer);
+			view(dir_buffer.data, TRUE);
 		}
 
 		else if(!strcasecmp(p1, "LDRV")) {	/* display local drives */
-			list_drives(dir_buffer);
-			view(dir_buffer, TRUE);
+			dirbuf_clear(&dir_buffer);
+			list_drives(&dir_buffer);
+			view(dir_buffer.data, TRUE);
 		}
 
 		else if (!strcasecmp(p1, "PUT") || !strcasecmp(p1, "PUTDEL")    /* PUT(DEL) file to server */

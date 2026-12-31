@@ -30,7 +30,7 @@ MYBOOL is_resized;
 #define WW		(stred-2)
 #define WH		(vyska-posazeni-3)
 
-#define RADEK(a,i)		(a->buf+(i)*DIRLINELEN)
+#define RADEK(a,i)		(a->list.data+(long)(i)*DIRLINELEN)
 #define JE_ADR(a,i)		(*(RADEK(a,i)+MAXFNAME+5) == '<')
 #define OZNACENI(a,i)	(*(RADEK(a,i)+DIRLINELEN-1))
 
@@ -45,7 +45,7 @@ MYBOOL is_resized;
 #define CLI				"[command line interface]"		/* internal flag */
 
 struct _okno {
-	char *buf;
+	DIRBUF list;
 	int lines;
 	char adresar[MAXPATH];
 	WINDOW *pwin;
@@ -94,12 +94,6 @@ char path_to_temp[MAXPATH]="";
 #include "box.h"
 #include "menu.h"
 #include "viewer.h"
-
-#define REALOKUJ_BUF_OKEN				\
-{										\
-	realokuj_buf_okna(&left);			\
-	realokuj_buf_okna(&right);			\
-}
 
 #define OBNOV_OBE_OKNA					\
 {										\
@@ -289,34 +283,32 @@ void nacti_obsah(OKNO *okno, const char *new_path)
 	if (new_path)
 		strcpy(adresar, new_path);
 
+	dirbuf_clear(&okno->list);
+
 	if (!strcmp(adresar, DRIVES_LIST)) {
+		char info[32];
+
 		if (okno->remote) {
 			write_word(M_DRV);
 			wait_before_read();
-			receive_string(okno->buf, DIRBUF_SIZE);
+			receive_dirbuf(&okno->list);
 		}
 		else
-			list_drives(okno->buf);
+			list_drives(&okno->list);
 
-		okno->lines = strlen(okno->buf)/DIRLINELEN;
-		sprintf(okno->buf + strlen(okno->buf), "%2d drives\n", okno->lines);
+		okno->lines = okno->list.len/DIRLINELEN;
+		sprintf(info, "%2d drives\n", okno->lines);
+		dirbuf_add_info(&okno->list, info);
 	}
 	else {
-		char *p = okno->buf;
-		char *dirbufer = okno->buf + DIRLINELEN;	/* buffer for dir list */
 		time_t dneska = time(NULL);
-		struct tm *cas;
 		MYBOOL chdir_flag;
 
 		/* make sure we have folder with trailing slash */
 		if (adresar[strlen(adresar)-1] != SLASH)
 				strcat(adresar, SLASH_STR);
 
-		p += sprintf(p, PRINTF_TEMPLATE, "..");
-		p += sprintf(p, "     <DIR>");
-		cas = localtime(&dneska);
-		p += sprintf(p, " %4d/%02d/%02d %02d:%02d\n",1900+cas->tm_year,1+cas->tm_mon,cas->tm_mday,cas->tm_hour,cas->tm_min);
-		okno->lines = 1;
+		dirbuf_add(&okno->list, "..", TRUE, 0, localtime(&dneska));
 
 		/* change current dir to the chosen path */
 		if (okno->remote) {
@@ -350,24 +342,24 @@ void nacti_obsah(OKNO *okno, const char *new_path)
 			convert_backslash_to_slash(adresar);
 		}
 
-		/* get list of files into dirbufer */
+		/* add list of files */
 		if (okno->remote)
 		{
 			write_word(M_DIR);
 			send_string("");	/* filemask */
 			write_word(0);
 			wait_before_read();
-			receive_string(dirbufer, DIRBUF_SIZE-DIRLINELEN);	/* dir list comes this way */
+			receive_dirbuf(&okno->list);	/* dir list comes this way */
 		}
 		else {
-			list_dir("", 0, dirbufer);	/* filemask */
+			list_dir("", 0, &okno->list, 0);	/* filemask */
 		}
 
-		/* sort that list dir */
-		setridit_list_dir(dirbufer);
+		/* sort that list dir, without the ".." */
+		setridit_list_dir(okno->list.data+DIRLINELEN);
 
 		/* set number of lines in ParShell window */
-		okno->lines += strlen(dirbufer)/DIRLINELEN;
+		okno->lines = okno->list.len/DIRLINELEN;
 	}
 
 	strcpy(okno->adresar, adresar);		/* remember the folder */
@@ -418,20 +410,11 @@ void nacti_obsah_s_cestou(OKNO *okno)
 	nacti_obsah(okno, cesta);
 }
 
-void realokuj_buf_okna(OKNO *okno)
-{
-	long amount = DIRBUF_SIZE;
-
-	if ((okno->buf = realloc(okno->buf, amount)) == NULL)
-		errexit("Fatal problem with reallocating memory. Aborting..", ERROR_MEMORY);
-}
-
 void inicializace_okna(OKNO *okno, MYBOOL pozice, MYBOOL remote)
 {
 	char tmpbuf[MAXSTRING+14];
 
-	okno->buf = NULL;
-	realokuj_buf_okna(okno);
+	dirbuf_clear(&okno->list);
 
 	*(okno->adresar) = 0;
 	okno->lines = 0;
@@ -1065,7 +1048,6 @@ MYBOOL interakce_menu()
 		case CM_OPT_DIRBUF_LINES:
 			if (EditNumber("Directory Lines", "Enter number of lines in the window", Word_Tag, &dirbuf_lines)) {
 				send_parameters();
-				REALOKUJ_BUF_OKEN;
 				obnovit_okna = TRUE;
 			}
 
@@ -1160,8 +1142,8 @@ MYBOOL interakce_menu()
 
 	/* if sorting was changed the re-sort the buffered content (do not read it from disk again) */
 	if (!obnovit_okna && (_sort_jak != old_sort_jak || _sort_case != old_sort_case)) {
-		setridit_list_dir(left.buf+DIRLINELEN);
-		setridit_list_dir(right.buf+DIRLINELEN);
+		setridit_list_dir(left.list.data+DIRLINELEN);
+		setridit_list_dir(right.list.data+DIRLINELEN);
 	}
 
 	if (obnovit_okna) {

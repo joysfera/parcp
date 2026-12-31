@@ -98,7 +98,9 @@ struct utsname {
 #define MAXLISTSIZE	9999999999LL		/* the largest file size that fits the 10 chars in the directory line */
 #define DIRBUF_LIN	256
 #define MAX_REMOTE_LINES	511			/* the directory list is sent with 16-bit length */
-#define DIRBUF_SIZE	((dirbuf_lines+2L) * DIRLINELEN)	/* size of buffer for directory list */
+#define DIRBUF_STEP	(32L * DIRLINELEN)		/* directory list buffer grows at least by this */
+#define DIRBUF_KEEP	(512L * DIRLINELEN)		/* bigger buffer is freed when not needed */
+#define NOT_ENOUGH_MEMORY	"Incomplete - not enough memory!!\n"
 #define BUFFER_LENKB	16
 #define	KILO	1024UL
 #define	MAX_DEPTH	8
@@ -188,6 +190,18 @@ struct utsname {
 
 /******************************************************************************/
 
+/* dynamically growing buffer for directory list */
+typedef struct {
+	char *data;		/* the list, always terminated by EOS */
+	long len;		/* its length without EOS */
+	long size;		/* size of allocated memory */
+} DIRBUF;
+
+void dirbuf_clear(DIRBUF *dir);
+MYBOOL dirbuf_add(DIRBUF *dir, const char *name, MYBOOL is_dir, long long size, const struct tm *cas);
+void dirbuf_add_info(DIRBUF *dir, const char *info);
+void receive_dirbuf(DIRBUF *dir);
+
 char *show_size64(char *buf, ULONG64 size);
 void send_long(ULONG64);
 ULONG64 receive_long();
@@ -211,9 +225,9 @@ void wait_before_read(void);
 void wait_before_read_in_transfer(void);
 
 MYBOOL change_dir(const char *p, char *q);
-void list_dir(const char *p2, int maska, char *zacatek);
+void list_dir(const char *p2, int maska, DIRBUF *dir, int max_lines);
 void setridit_list_dir(char *buffer);
-int list_drives(char *p);
+int list_drives(DIRBUF *dir);
 int delete_files(MYBOOL local, const char *del_mask);
 
 UWORD read_word(void);
