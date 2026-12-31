@@ -1233,8 +1233,12 @@ static void send_dir_chunk(void)
 	write_word(dir_chunk_len);
 	if (read_word() != dir_chunk_len)
 		errexit("Communication error in send_dir_chunk()", ERROR_BADDATA);
-	if (dir_chunk_len)
+	if (dir_chunk_len) {
 		write_block(block_buffer, dir_chunk_len);
+		wait_before_read();		/* slow client needs time to process the items */
+		if (read_word() != M_OK)
+			errexit("Communication error in send_dir_chunk()", ERROR_BADDATA);
+	}
 	dir_chunk_len = 0;
 }
 
@@ -1337,6 +1341,7 @@ static void receive_dir_items(DIRBUF *dir)
 			else if (!no_memory && ! dirbuf_add(dir, name, type == DIRITEM_FOLDER, size, &cas))
 				no_memory = TRUE;	/* but the rest must be received anyway */
 		}
+		write_word(M_OK);		/* ready for the next chunk */
 	}
 	dirbuf_add_info(dir, no_memory ? NOT_ENOUGH_MEMORY : info);
 }

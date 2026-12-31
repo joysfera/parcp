@@ -62,11 +62,18 @@ The reply consists of chunks. Every chunk is transferred like this:
 	client: wait_before_read()
 	server: length of chunk (16 bits)
 	client: the same length back, as a check
-	server: the chunk (when the length is not zero)
+
+and when the length is not zero also
+
+	server: the chunk
+	server: wait_before_read()
+	client: M_OK (16 bits) when it has processed the chunk
 
 Chunk of zero length ends the list. It is the only thing sent for a folder that
 cannot be read. The waiting before every chunk is important as the server may
 read the directory from a slow device and PARCP-USB has a timeout of 1 second.
+Server waits for M_OK for the same reason: a small Atari may need more than that
+to process hundreds of items.
 
 A chunk is never longer than 8 kB nor than BlockSize, so both sides can use the
 buffer for file blocks. Server thus does not need any memory for the list.
