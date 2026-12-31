@@ -96,8 +96,8 @@ struct utsname {
 #define PRINTF_TEMPLATE	"%-100s"
 #define DIRLINELEN	(MAXFNAME+10+1+16+1)
 #define MAXLISTSIZE	9999999999LL		/* the largest file size that fits the 10 chars in the directory line */
-#define DIRBUF_LIN	256
-#define MAX_REMOTE_LINES	511			/* the directory list is sent with 16-bit length */
+#define LEGACY_DIR_LINES	256			/* directory list limit when old server is asked for it */
+#define MAX_LEGACY_LINES	511			/* length of the old directory list is sent as 16-bit number */
 #define DIRBUF_STEP	(32L * DIRLINELEN)		/* directory list buffer grows at least by this */
 #define DIRBUF_KEEP	(512L * DIRLINELEN)		/* bigger buffer is freed when not needed */
 #define NOT_ENOUGH_MEMORY	"Incomplete - not enough memory!!\n"

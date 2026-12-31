@@ -21,7 +21,6 @@ extern MYBOOL afterdrop;
 extern MYBOOL _checksum;
 extern char _sort_jak;
 extern MYBOOL _sort_case;
-extern UWORD dirbuf_lines;
 extern long buffer_lenkb;
 extern BYTE filebuffers;
 extern int time_out;

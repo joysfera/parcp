@@ -296,8 +296,6 @@ int config_file(const char *soubor, MYBOOL vytvorit)
 	else {
 		vysledek = input_config(soubor,configs,CFGHEAD);
 
-		if (dirbuf_lines < 1)
-			dirbuf_lines = 1;
 
 		if (time_out < 1)
 			time_out = 1;

@@ -22,7 +22,6 @@ struct Config_Tag mconfigs[] = {
 	{ "QuitAfterDrop", Boolean_Tag, &afterdrop },
 	{ "CRC", Boolean_Tag, &_checksum },
 	{ "BlockSize", Long_Tag, &buffer_lenkb },
-	{ "DirectoryLines", Word_Tag, &dirbuf_lines },
 	{ "FileBuffers", Byte_Tag, &filebuffers },
 	{ "Timeout", Int_Tag, &time_out },
 	{ "DirSort", Char_Tag, &_sort_jak },

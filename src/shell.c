@@ -877,7 +877,6 @@ void zjistit_kompletni_info(OKNO *okno, MYBOOL arch_mode)
 /* #define CM_OPT_CASE 314 */
 #define CM_OPT_CHCK 315
 #define CM_OPT_FAST_ROUTINES	316
-#define CM_OPT_DIRBUF_LINES		317
 #define CM_OPT_BLOCK_SIZE		318
 #define CM_OPT_FILE_BUFFERS		319
 #define CM_OPT_PRESERVE			320
@@ -929,7 +928,6 @@ void init_menu()
 	pitem[i++] = new_item("Case Sensitive", NULL, CM_SORTCASE, 2);
 
 	/* volby pro PARCP (vlastnosti prenosu atd.) */
-	pitem[i++] = new_item("Directory Lines", NULL, CM_OPT_DIRBUF_LINES, 4);
 	pitem[i++] = new_item("Block Size", NULL, CM_OPT_BLOCK_SIZE, 4);
 	pitem[i++] = new_item("File Buffers", NULL, CM_OPT_FILE_BUFFERS, 4);
 	pitem[i++] = new_item(NULL, NULL, 0, 4);
@@ -977,7 +975,6 @@ MYBOOL interakce_menu()
 	MYBOOL quit_parcp = FALSE;
 
 	short old_pars = PackParameters();
-	short old_dirbuflin = dirbuf_lines;
 	char old_over_older = _over_older;
 	char old_over_newer = _over_newer;
 	char old_sort_jak = _sort_jak;
@@ -1038,13 +1035,6 @@ MYBOOL interakce_menu()
 			send_parameters();
 			break;
 
-		case CM_OPT_DIRBUF_LINES:
-			if (EditNumber("Directory Lines", "Enter number of lines in the window", Word_Tag, &dirbuf_lines)) {
-				send_parameters();
-				obnovit_okna = TRUE;
-			}
-
-			break;
 		case CM_OPT_BLOCK_SIZE:
 			if (EditNumber("Block Size", "Enter size of transferred block in kB", Long_Tag, &buffer_lenkb)) {
 				buffer_len = buffer_lenkb * KILO;	/* update real buffer lenght variable */
@@ -1119,7 +1109,7 @@ MYBOOL interakce_menu()
 
 	/* if any of the key parameters got changed send it to the Server! */
 	if (old_over_older != _over_older || old_over_newer != _over_newer
-		|| old_pars != PackParameters() || old_dirbuflin != dirbuf_lines)
+		|| old_pars != PackParameters())
 	{
 		send_parameters();		/* send changed parameters to server */
 	}

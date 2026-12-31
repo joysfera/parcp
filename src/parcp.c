@@ -29,6 +29,7 @@ MYBOOL client = TRUE;	/* PARCP is Client by default */
 BYTE *block_buffer;
 char *file_buffer,  string_buffer[MAXSTRING+1];
 DIRBUF dir_buffer;
+UWORD legacy_dir_lines = LEGACY_DIR_LINES;	/* limit of directory list for clients without FEATURE_DIRITEMS */
 long buffer_len = KILO * BUFFER_LENKB;		/* the size of the transferred block */
 #ifdef __MSDOS__
 char original_path[MAXSTRING];
@@ -987,7 +988,7 @@ void send_parameters(void)
 /* send the parameters block */
 	write_word(par);
 	write_long(buffer_len);
-	write_word(dirbuf_lines > MAX_REMOTE_LINES ? MAX_REMOTE_LINES : dirbuf_lines);
+	write_word(LEGACY_DIR_LINES);		/* just for old servers */
 	write_word(over);
 
 /* set up the application with the new parameters */
@@ -1003,9 +1004,9 @@ void receive_parameters(void)
 /* receive the parameters block */
 	par = read_word();
 	buffer_len = read_long();
-	dirbuf_lines = read_word();
-	if (dirbuf_lines > MAX_REMOTE_LINES)	/* older clients can ask for more */
-		dirbuf_lines = MAX_REMOTE_LINES;
+	legacy_dir_lines = read_word();		/* just for old clients */
+	if (legacy_dir_lines < 1 || legacy_dir_lines > MAX_LEGACY_LINES)
+		legacy_dir_lines = MAX_LEGACY_LINES;
 	over = read_word();
 
 	UnpackParameters(par);
@@ -1019,7 +1020,7 @@ void receive_parameters(void)
 /* print information */
 	printf("Client has configured server as follows:\nBlock size: %ld kB\n", buffer_len / 1024);
 	if (! HAS_DIRITEMS)
-		printf("Directory lines: %d\n", dirbuf_lines);
+		printf("Directory lines: %d\n", legacy_dir_lines);
 	printf("CRC: %s\nExtended protocol: %s\n\n", _checksum ? "Yes" : "No", HAS_MKDIR_STATUS ? "Yes" : "No");
 }
 
@@ -1450,7 +1451,7 @@ void list_dir(const char *p2, int maska, DIRBUF *dir, int max_lines)
 			return;
 		}
 		if (max_lines && pocet == max_lines) {
-			dirbuf_add_info(dir, max_lines == MAX_REMOTE_LINES ? "Incomplete - too many files!!\n" : "Incomplete - increase DirectoryLines!!\n");
+			dirbuf_add_info(dir, max_lines == MAX_LEGACY_LINES ? "Incomplete - too many files!!\n" : "Incomplete - increase DirectoryLines!!\n");
 			return;
 		}
 
@@ -2549,9 +2550,6 @@ int config_file(const char *soubor, MYBOOL vytvorit)
 	else {
 		vysledek = input_config(soubor, mconfigs, CFGHEAD);
 
-		if (dirbuf_lines < 1)
-			dirbuf_lines = 1;
-
 		if (time_out < 1)
 			time_out = 1;
 
@@ -2644,7 +2642,7 @@ void do_server(void)
 					break;
 				}
 				dirbuf_clear(&dir_buffer);
-				list_dir(name, ret, &dir_buffer, dirbuf_lines);
+				list_dir(name, ret, &dir_buffer, legacy_dir_lines);
 				send_string(dir_buffer.data);
 				break;
 

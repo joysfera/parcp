@@ -826,7 +826,7 @@ After successful connection the PARCP Client:
 <P>
     Client sends the actual state of ProcessSubDir, CaseSensitive,
     ShowHidden, KeepTimeStamp, KeepAttribs, CRC, OverOlder and OverNewer
-    switches as well as BlockSize, DirectoryLines and DirSort values.
+    switches as well as BlockSize and DirSort values.
     The Server's original values are overriden by Client's ones. That means
     you need to change these values on Client's computer only and they will
     be transferred to Server automatically.
@@ -1569,13 +1569,6 @@ permitted.
       <td>                  length of transferred block in Kilobytes - the
                             longer block, the faster transfer but the less
                             often the screen gets updated with progress
-  <tr><td><STRONG>DirectoryLines <td>= <EM>number</EM>
-      <td>                  number of lines for directory buffer
-                            one line in directory buffer takes 128 bytes of
-                            memory. If a directory has more items than is
-                            the number of DirectoryLines, the rest of items
-                            will not be shown! So put here a good number
-                            (default is 256).
   <tr><td><STRONG>FileBuffers    <td>= <EM>number</EM>
       <td>                  the number of buffers (one buffer is BlockSize
                             big) for additional file buffering. Default
@@ -1699,7 +1692,6 @@ CRC = No                # Yes => use control checksum for absolute safety of fil
 OverOlder = R           # Existing older files: Replace
 OverNewer = A           # Existing newer files: Ask user what to do
 BlockSize = 50          # number = size of block in kilobytes
-DirectoryLines = 200    # number of items in directory listing
 FileBuffers = 1         # number of file buffers (1 filebuffer is BlockSize long)
 Timeout = 10            # number = timeout in seconds
 DirSort = N             # N = directory listing sorted by Names

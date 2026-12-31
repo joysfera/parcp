@@ -22,7 +22,6 @@ MYBOOL afterdrop = TRUE;				/* server quits after drag&drop */
 MYBOOL _checksum = FALSE;				/* use CRC for better safety of transferred data blocks */
 char _sort_jak = 'N';					/* how to sort files [by Name] */
 MYBOOL _sort_case = FALSE;				/* sort upper/lower case differently */
-UWORD dirbuf_lines = DIRBUF_LIN;	/* reserved number of lines of 'DIRLINELEN' length */
 long buffer_lenkb = BUFFER_LENKB;		/* the size of transferred block in kilobytes */
 BYTE filebuffers = 1;					/* the number of blocks reserved for buffered file I/O */
 int time_out = TIME_OUT;				/* timeout in seconds */
