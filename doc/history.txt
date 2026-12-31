@@ -1,6 +1,20 @@
 This is the history of PARCP development
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+4.3.3 - 2026/12/31
+==================
+- fixed a timeout error during file transfer when the sending side reads the
+  file from a slow device (floppy, network drive, disk that has to spin up).
+  With PARCP-USB it happened when reading of a block took more than 1 second.
+  The fix is needed on the side that receives the file
+
+- Ctrl-C pressed while waiting for the other side during a file transfer stops
+  just the transfer. Pressing it again quits PARCP
+
+- PARCP-USB: the error message no longer advises to increase the Timeout value
+  as that is not used with USB
+
+
 4.3.2 - 2026/12/29
 ==================
 - fixed interrupting of a file transfer in 64-bit Linux and macOS versions
